@@ -16,6 +16,15 @@ test('selecting one photo from the photo library sends it immediately for VIN pr
   assert.match(html, /Выберите одно фото техпаспорта за раз/);
 });
 
+test('microphone records only while pressed and sends recognized text on release', () => {
+  assert.ok(html.includes("voiceButton.addEventListener('pointerdown'"));
+  assert.ok(html.includes("voiceButton.addEventListener('pointerup'"));
+  assert.ok(html.includes("voiceButton.addEventListener('pointercancel'"));
+  assert.ok(html.includes("if(shouldSend&&text&&text!==voiceTextAtPress)send()"));
+  assert.ok(html.includes("r.lang=({ru:'ru-RU',uk:'uk-UA'})[interfaceLang]||'ru-RU'"));
+  assert.ok(!html.includes("$('voiceBtn').onclick="), 'microphone must not be a click-to-toggle button');
+});
+
 test('TradeSoft camelCase vehicle parameters are extracted for the card', () => {
   const start = html.indexOf('function collectFields(');
   const end = html.indexOf('\nfunction showVehicle(', start);
