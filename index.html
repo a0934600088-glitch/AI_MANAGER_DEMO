@@ -393,7 +393,7 @@ async function send(){
  await searchCatalogForRequest(v)
 }
 function resizeInput(){const t=$('input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,150)+'px'}
-$('input').addEventListener('input',()=>{const text=$('input').value.trim();if(text)autoSetLanguage(text);resizeInput();syncComposer()});$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});$('send').onclick=send;function syncComposer(){const hasText=$('input').value.trim().length>0;const hasAttachment=files.length>0;const showSend=hasText||hasAttachment;$('send').classList.toggle('hidden',!showSend);$('voiceBtn').classList.toggle('hidden',showSend);$('voiceBtn').title=recognitionActive?'Остановить диктовку':'Надиктовать текст'}syncComposer();
+$('input').addEventListener('input',()=>{const text=$('input').value.trim();if(text)autoSetLanguage(text);resizeInput();syncComposer()});$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});$('send').onclick=send;function syncComposer(){const hasText=$('input').value.trim().length>0;const hasAttachment=files.length>0;const showSend=hasText||hasAttachment;$('send').classList.toggle('hidden',!showSend);$('voiceBtn').classList.toggle('hidden',showSend);if(!voicePressActive)$('voiceBtn').title='Нажмите и удерживайте, чтобы говорить'}syncComposer();
 $('cameraBtn').onclick=()=>$('cameraInput').click();$('attachBtn').onclick=()=>$('fileInput').click();$('fileInput').onchange=e=>{const selected=[...e.target.files];e.target.value='';const images=selected.filter(f=>f.type.startsWith('image/'));const otherFiles=selected.filter(f=>!f.type.startsWith('image/'));if(images.length===1)sendCapturedPhoto(images[0]);else if(images.length>1)add('Выберите одно фото техпаспорта за раз, чтобы VIN разных автомобилей не смешивались.','bot','system');if(otherFiles.length)addFiles(otherFiles)};$('cameraInput').onchange=e=>{const selected=[...e.target.files];e.target.value='';selected.filter(f=>f.type.startsWith('image/')).forEach(sendCapturedPhoto)};
 let voiceMeterStream=null,voiceMeterContext=null,voiceMeterAnalyser=null,voiceMeterFrame=0,voiceMeterData=null,voiceMeterLevel=0,voiceMeterGeneration=0;
 function drawVoiceMeter(flat=false){
@@ -449,9 +449,67 @@ function stopVoiceMeter(){
  const meter=$('voiceMeter');if(meter){meter.classList.remove('active');meter.setAttribute('aria-hidden','true')}
  drawVoiceMeter(true);
 }
-function stopSpeechDictation(){recognitionShouldRun=false;if(recognitionRestartTimer){clearTimeout(recognitionRestartTimer);recognitionRestartTimer=null}if(recognition){try{recognition.stop()}catch(e){}}recognitionActive=false;$('voiceBtn').classList.remove('recording');stopVoiceMeter();syncComposer()}
-function startSpeechSession(SpeechRecognition){if(!recognitionShouldRun)return;const r=new SpeechRecognition();recognition=r;r.lang=({ru:'ru-RU',en:'en-US',uk:'uk-UA'})[currentRequestLang||interfaceLang||browserLang]||'ru-RU';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;r.onstart=()=>{recognitionActive=true;$('voiceBtn').classList.add('recording');$('voiceBtn').title='Остановить диктовку'};r.onresult=e=>{let finalText='',interimText='';for(let i=0;i<e.results.length;i++){const item=e.results[i],part=item[0]&&item[0].transcript;if(!part)continue;if(item.isFinal)finalText+=part.trim()+' ';else interimText+=part}const combined=[recognitionBase,finalText.trim(),interimText.trim()].filter(Boolean).join(' ').replace(/\s+/g,' ');$('input').value=combined;if(combined){const detected=autoSetLanguage(combined);const expected=({ru:'ru-RU',en:'en-US',uk:'uk-UA'})[detected];if(finalText.trim()&&expected&&r.lang!==expected){recognitionBase=combined;try{r.stop()}catch(e){}}}saveDraft();resizeInput();syncComposer()};r.onerror=e=>{const fatal=['not-allowed','service-not-allowed','audio-capture','network'].includes(e.error);if(fatal){recognitionShouldRun=false;stopVoiceMeter();const messages={'not-allowed':'Нет доступа к микрофону. Разрешите его для этого сайта в настройках браузера.','service-not-allowed':'Сервис распознавания речи заблокирован браузером.','audio-capture':'Ноутбук не обнаружил микрофон. Проверьте выбранное устройство ввода.','network':'Нет соединения с сервисом распознавания речи. Проверьте интернет и повторите попытку.'};add(messages[e.error]||'Не удалось распознать речь.','bot','system')}};r.onend=()=>{if(recognition===r)recognition=null;if(recognitionShouldRun){recognitionRestartTimer=setTimeout(()=>{recognitionRestartTimer=null;if(recognitionShouldRun){try{startSpeechSession(SpeechRecognition)}catch(err){stopSpeechDictation();add('Не удалось продолжить распознавание речи. Нажмите микрофон и попробуйте снова.','bot','system')}}},350)}else{recognitionActive=false;$('voiceBtn').classList.remove('recording');stopVoiceMeter();syncComposer()}};r.start()}
-$('voiceBtn').onclick=()=>{if(recognitionShouldRun){stopSpeechDictation();return}const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){add('Этот браузер не поддерживает голосовой ввод. На ноутбуке откройте демо в Google Chrome или Microsoft Edge и разрешите доступ к микрофону.','bot','system');return}if(!window.isSecureContext){add('Для работы микрофона откройте сайт по защищённому адресу HTTPS.','bot','system');return}recognitionBase=$('input').value.trim();recognitionShouldRun=true;startVoiceMeter();try{startSpeechSession(SpeechRecognition)}catch(e){stopSpeechDictation();add('Не удалось запустить микрофон. Проверьте разрешение сайта и настройки микрофона ноутбука.','bot','system')}};
+let voicePressActive=false,voiceSendOnEnd=false,voiceTextAtPress='',voicePointerId=null;
+function stopSpeechDictation(){voicePressActive=false;voiceSendOnEnd=false;recognitionShouldRun=false;if(recognitionRestartTimer){clearTimeout(recognitionRestartTimer);recognitionRestartTimer=null}if(recognition){try{recognition.abort()}catch(e){}}recognitionActive=false;$('voiceBtn').classList.remove('recording');stopVoiceMeter();syncComposer()}
+function startSpeechSession(SpeechRecognition){
+ if(!recognitionShouldRun||!voicePressActive)return;
+ const r=new SpeechRecognition();recognition=r;
+ // Keep the recognizer on the explicitly selected interface language. Never infer
+ // the next session's language from a possibly corrupted previous transcript.
+ r.lang=({ru:'ru-RU',uk:'uk-UA'})[interfaceLang]||'ru-RU';
+ r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+ r.onstart=()=>{recognitionActive=true;$('voiceBtn').classList.add('recording');$('voiceBtn').title='Отпустите кнопку, чтобы отправить'};
+ r.onresult=e=>{
+  let finalText='',interimText='';
+  for(let i=0;i<e.results.length;i++){const item=e.results[i],part=item[0]&&item[0].transcript;if(!part)continue;if(item.isFinal)finalText+=part.trim()+' ';else interimText+=part}
+  const combined=[recognitionBase,finalText.trim(),interimText.trim()].filter(Boolean).join(' ').replace(/\\s+/g,' ');
+  $('input').value=combined;
+  if(finalText.trim())autoSetLanguage(finalText.trim());
+  saveDraft();resizeInput();syncComposer();
+ };
+ r.onerror=e=>{
+  const fatal=['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'].includes(e.error);
+  if(fatal){voicePressActive=false;voiceSendOnEnd=false;recognitionShouldRun=false;stopVoiceMeter();const messages={'not-allowed':'Нет доступа к микрофону. Разрешите его для этого сайта в настройках браузера.','service-not-allowed':'Браузер заблокировал распознавание речи.','audio-capture':'Не удалось получить звук с микрофона.','network':'Сервис распознавания речи недоступен. Проверьте интернет.','language-not-supported':'Браузер не поддерживает выбранный язык распознавания.'};add(messages[e.error]||'Не удалось распознать речь.','bot','system')}
+ };
+ r.onend=()=>{
+  if(recognition===r)recognition=null;
+  if(recognitionShouldRun&&voicePressActive){
+   recognitionBase=$('input').value.trim();
+   recognitionRestartTimer=setTimeout(()=>{recognitionRestartTimer=null;if(recognitionShouldRun&&voicePressActive){try{startSpeechSession(SpeechRecognition)}catch(err){voicePressActive=false;voiceSendOnEnd=false;recognitionShouldRun=false;add('Не удалось продолжить распознавание речи. Попробуйте ещё раз.','bot','system')}}},250);
+   return;
+  }
+  recognitionActive=false;$('voiceBtn').classList.remove('recording');stopVoiceMeter();syncComposer();
+  const shouldSend=voiceSendOnEnd;voiceSendOnEnd=false;
+  const text=$('input').value.trim();
+  if(shouldSend&&text&&text!==voiceTextAtPress)send();
+ };
+ r.start();
+}
+function beginVoicePress(e){
+ if(voicePressActive)return;
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){add('Этот браузер не поддерживает голосовой ввод. Откройте сайт в Safari, Chrome или Edge с разрешённым микрофоном.','bot','system');return}
+ if(!window.isSecureContext){add('Для работы микрофона откройте сайт по защищённому адресу HTTPS.','bot','system');return}
+ voicePressActive=true;voiceSendOnEnd=true;voiceTextAtPress=$('input').value.trim();recognitionBase=voiceTextAtPress;recognitionShouldRun=true;
+ if(e&&e.pointerId!==undefined){voicePointerId=e.pointerId;try{$('voiceBtn').setPointerCapture(e.pointerId)}catch(err){}}
+ $('voiceBtn').classList.add('recording');$('voiceBtn').title='Отпустите кнопку, чтобы отправить';startVoiceMeter();
+ try{startSpeechSession(SpeechRecognition)}catch(err){voicePressActive=false;voiceSendOnEnd=false;recognitionShouldRun=false;stopVoiceMeter();$('voiceBtn').classList.remove('recording');add('Не удалось запустить микрофон. Проверьте разрешение сайта.','bot','system')}
+}
+function endVoicePress(e){
+ if(!voicePressActive)return;
+ if(e&&voicePointerId!==null&&e.pointerId!==undefined&&e.pointerId!==voicePointerId)return;
+ voicePressActive=false;voicePointerId=null;recognitionShouldRun=false;
+ if(recognition){try{recognition.stop()}catch(err){}}
+ else{recognitionActive=false;$('voiceBtn').classList.remove('recording');stopVoiceMeter();const text=$('input').value.trim();const shouldSend=voiceSendOnEnd;voiceSendOnEnd=false;if(shouldSend&&text&&text!==voiceTextAtPress)send()}
+}
+const voiceButton=$('voiceBtn');
+voiceButton.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();beginVoicePress(e)});
+voiceButton.addEventListener('pointerup',e=>{e.preventDefault();endVoicePress(e)});
+voiceButton.addEventListener('pointercancel',e=>endVoicePress(e));
+voiceButton.addEventListener('lostpointercapture',e=>endVoicePress(e));
+voiceButton.addEventListener('contextmenu',e=>e.preventDefault());
+voiceButton.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();beginVoicePress(null)}});
+voiceButton.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();endVoicePress(null)}});
 $('opsAuthBtn').onclick=async()=>{adminUsername=$('opsAdminUsername').value.trim();adminPassword=$('opsAdminPassword').value;$('opsAdminPassword').value='';if(!adminUsername||!adminPassword)return;try{const r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:adminUsername,password:adminPassword})});const d=await r.json().catch(()=>({}));adminPassword='';if(!r.ok)throw new Error(d.detail||'Не удалось войти');if(d.user?.role!=='super_admin'){await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}});throw new Error('Журнал доступен только главному администратору')}opsBearerToken=d.access_token;refreshOps()}catch(e){opsBearerToken='';$('backendStatus').textContent=e.message;}};$('opsToggle').onclick=()=>{$('opsPanel').classList.add('open');$('opsPanel').setAttribute('aria-hidden','false');refreshOps();$('opsToggle').setAttribute('aria-expanded','true');opsTimer=setInterval(refreshOps,4000)};$('opsClose').onclick=()=>{$('opsPanel').classList.remove('open');$('opsPanel').setAttribute('aria-hidden','true');$('opsToggle').setAttribute('aria-expanded','false');clearInterval(opsTimer)};
 async function refreshOps(){
  const host=$('events');
