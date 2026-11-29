@@ -518,3 +518,39 @@ async function refreshOps(){
   $('providerSummary').innerHTML='';
   (p.providers||[]).forEach(x=>{const tag=document.createElement('span');tag.className='tag';tag.textContent=x.name+' · '+x.kind;$('providerSummary').append(tag)});
  }catch(e){
+  $('backendStatus').textContent='Статус подключения: ошибка — '+e.message;
+  host.textContent='Не удалось получить список каталогов: '+e.message;
+  return;
+ }
+ if(!opsBearerToken){
+  host.textContent='Войдите учётной записью главного администратора. Пароль не сохраняется после входа.';
+  return;
+ }
+ try{
+  const response=await fetch(API+'/api/admin/traces',{headers:{'Authorization':'Bearer '+opsBearerToken}});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok){
+   if(response.status===401){opsBearerToken='';adminUsername='';$('opsAdminUsername').value='';}
+   throw new Error(payload.detail||('HTTP '+response.status));
+  }
+  const events=payload.events||[];
+  host.innerHTML='';
+  if(!events.length){host.textContent='Пока нет зарегистрированных запросов.';return}
+  events.slice().reverse().forEach(ev=>{
+   const box=document.createElement('div');box.className='event';
+   const line=document.createElement('div');line.className='line';
+   const name=document.createElement('b');name.textContent=ev.stage+' · '+(ev.provider||'backend');
+   const time=document.createElement('span');time.className='muted';time.textContent=ev.time||'';
+   line.append(name,time);box.append(line);
+   const desc=document.createElement('div');desc.className='muted';desc.textContent=(ev.status||'')+' · '+(ev.message||'');box.append(desc);
+   if(ev.details){const pre=document.createElement('pre');pre.textContent=JSON.stringify(ev.details,null,2);box.append(pre)}
+   host.append(box);
+  });
+ }catch(e){
+  host.textContent='Журнал недоступен: '+e.message;
+  $('backendStatus').textContent='Список каталогов доступен. Диагностика закрыта авторизацией администратора.';
+ }
+}
+window.AIManager=window.AIManager||{};
+api('/health').then(d=>{$('appVersion').textContent='v'+(d.version||'unknown');$('backendStatus').textContent='Статус подключения: ONLINE · '+(d.version||'backend');$('chatState').textContent='· готов'}).catch(e=>{$('appVersion').textContent='версия недоступна';$('backendStatus').textContent='Статус подключения: ошибка — '+e.message;$('chatState').textContent='· временно недоступен'});
+</script></body></html>
