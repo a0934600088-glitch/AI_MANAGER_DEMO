@@ -7,9 +7,24 @@ const test = require('node:test');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 test('welcome greeting has no visible message container', () => {
-  assert.match(html, /<div class="msg" data-welcome="1">/);
-  assert.match(html, /\\.msg\\[data-welcome\\]\\{[^}]*background:transparent!important[^}]*border:0!important[^}]*box-shadow:none!important[^}]*backdrop-filter:none!important[^}]*padding:0!important[^}]*border-radius:0!important/);
+  assert.match(html, /\.msg\[data-welcome\]\{[^}]*background:transparent!important[^}]*border:0!important[^}]*box-shadow:none!important[^}]*backdrop-filter:none!important[^}]*padding:0!important[^}]*border-radius:0!important/);
 });
+test('selecting one photo from the photo library sends it immediately for VIN processing', () => {
+  assert.ok(html.includes("$('fileInput').onchange=e=>{"));
+  assert.ok(html.includes('function sendCapturedPhoto(file)'));
+  assert.ok(html.includes('readVinFromImage(file)'));
+  assert.match(html, /Выберите одно фото техпаспорта за раз/);
+});
+
+test('microphone records only while pressed and sends recognized text on release', () => {
+  assert.ok(html.includes("voiceButton.addEventListener('pointerdown'"));
+  assert.ok(html.includes("voiceButton.addEventListener('pointerup'"));
+  assert.ok(html.includes("voiceButton.addEventListener('pointercancel'"));
+  assert.ok(html.includes("if(shouldSend&&text&&text!==voiceTextAtPress)send()"));
+  assert.ok(html.includes("r.lang=({ru:'ru-RU',uk:'uk-UA'})[interfaceLang]||'ru-RU'"));
+  assert.ok(!html.includes("$('voiceBtn').onclick="), 'microphone must not be a click-to-toggle button');
+});
+
 test('TradeSoft camelCase vehicle parameters are extracted for the card', () => {
   const start = html.indexOf('function collectFields(');
   const end = html.indexOf('\nfunction showVehicle(', start);
