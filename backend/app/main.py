@@ -3,18 +3,19 @@ import os
 import re
 import secrets
 from collections import deque
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
-from app import auth
+from app import auth, finance
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
@@ -62,6 +63,26 @@ app.add_middleware(
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=1, max_length=256)
+
+class FinanceTransactionRequest(BaseModel):
+    kind: Literal["income", "expense"]
+    category: str = Field(min_length=1, max_length=80)
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    currency: Literal["UAH", "USD", "EUR"] = "UAH"
+    occurred_on: date
+    description: str = Field(default="", max_length=500)
+    counterparty: str = Field(default="", max_length=160)
+    payment_method: str = Field(default="", max_length=80)
+    is_recurring: bool = False
+    recurrence: Literal["none", "monthly", "annually"] = "none"
+
+
+class FinanceBudgetRequest(BaseModel):
+    month: date
+    category: str = Field(min_length=1, max_length=80)
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    currency: Literal["UAH", "USD", "EUR"] = "UAH"
+
 
 class TenantCreateRequest(BaseModel):
     name: str = Field(min_length=2, max_length=160)
@@ -385,6 +406,124 @@ async def admin_conversations(days: int = 30, user: dict = Depends(current_user)
         return {"conversations": rows, "scope": "tenant:" + tenant_id}
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Analytics database is unavailable or not configured.") from exc
+
+
+
+def _finance_super_admin(user: dict) -> None:
+    auth.require_role(user, "super_admin")
+
+
+@app.get("/api/admin/finance/summary")
+async def admin_finance_summary(start: date | None = None, end: date | None = None,
+                                user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="Дата начала позже даты окончания")
+    try:
+        return await asyncio.to_thread(finance.summary, start, end)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Финансовая база данных недоступна.") from exc
+
+
+@app.get("/api/admin/finance/transactions")
+async def admin_finance_transactions(start: date | None = None, end: date | None = None,
+                                     kind: Literal["income", "expense"] | None = None,
+                                     category: str | None = None,
+                                     user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="Дата начала позже даты окончания")
+    try:
+        rows = await asyncio.to_thread(finance.list_transactions, start, end, kind, category)
+        return {"transactions": rows}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Финансовая база данных недоступна.") from exc
+
+
+@app.post("/api/admin/finance/transactions")
+async def admin_finance_create(payload: FinanceTransactionRequest, user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        row = await asyncio.to_thread(finance.create_transaction, payload.model_dump(), user["id"])
+        return {"transaction": row}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Не удалось сохранить финансовую операцию.") from exc
+
+
+@app.put("/api/admin/finance/transactions/{transaction_id}")
+async def admin_finance_update(transaction_id: int, payload: FinanceTransactionRequest,
+                               user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        row = await asyncio.to_thread(finance.update_transaction, transaction_id, payload.model_dump(), user["id"])
+        return {"transaction": row}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Не удалось обновить финансовую операцию.") from exc
+
+
+@app.delete("/api/admin/finance/transactions/{transaction_id}")
+async def admin_finance_delete(transaction_id: int, user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        await asyncio.to_thread(finance.delete_transaction, transaction_id, user["id"])
+        return {"status": "deleted", "id": transaction_id}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Не удалось удалить финансовую операцию.") from exc
+
+
+@app.get("/api/admin/finance/audit")
+async def admin_finance_audit(user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        return {"history": await asyncio.to_thread(finance.audit_history)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="История финансовых операций недоступна.") from exc
+
+
+@app.get("/api/admin/finance/budgets")
+async def admin_finance_budgets(month: date | None = None, user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        return {"budgets": await asyncio.to_thread(finance.list_budgets, month)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Бюджеты недоступны.") from exc
+
+
+@app.put("/api/admin/finance/budgets")
+async def admin_finance_upsert_budget(payload: FinanceBudgetRequest, user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    try:
+        budget = await asyncio.to_thread(finance.upsert_budget, payload.month, payload.category,
+                                         payload.amount, payload.currency, user["id"])
+        return {"budget": budget}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Не удалось сохранить бюджет.") from exc
+
+
+@app.get("/api/admin/finance/export.csv")
+async def admin_finance_export(start: date | None = None, end: date | None = None,
+                               user: dict = Depends(current_user)):
+    _finance_super_admin(user)
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="Дата начала позже даты окончания")
+    try:
+        content = await asyncio.to_thread(finance.export_csv, start, end)
+        return StreamingResponse(iter([content]), media_type="text/csv; charset=utf-8",
+                                 headers={"Content-Disposition": 'attachment; filename="ai-manager-finance.csv"'})
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Не удалось сформировать финансовый отчёт.") from exc
 
 
 @app.get("/api/catalog/v1/providers")
