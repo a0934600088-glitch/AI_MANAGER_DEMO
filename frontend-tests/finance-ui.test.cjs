@@ -13,7 +13,7 @@ test('finance navigation and full admin ledger UI are present', () => {
   assert.match(admin, /data-finance-edit/);
   assert.match(admin, /data-finance-delete/);
   assert.match(admin, /Экспорт CSV/);
-  assert.match(admin, /$('financeNav').hidden=role!=='super_admin'/);
+  assert.ok(admin.includes("$('financeNav').hidden=role!=='super_admin'"));
 });
 
 test('finance API exposes CRUD, summary, budgets, audit and CSV export', () => {
