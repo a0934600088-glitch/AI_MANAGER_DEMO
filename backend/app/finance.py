@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Lock
@@ -167,7 +168,7 @@ def create_transaction(data: dict[str, Any], actor_id: int) -> dict[str, Any]:
         conn.execute("""
             INSERT INTO ai_manager_finance_audit(transaction_id,action,actor_id,after_data)
             VALUES (%s,'created',%s,%s::jsonb)
-        """, (row["id"],actor_id,io.StringIO().getvalue() or __import__("json").dumps(_row(row))))
+        """, (row["id"],actor_id,json.dumps(_row(row))))
     return _row(row)
 
 
