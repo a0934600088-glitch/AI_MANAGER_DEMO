@@ -159,7 +159,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const u=$(
  manager:['crm','sales','ai','integrations','tenants'],
  observer:['vehicles','parts','crm','sales','ai','integrations','tenants']
 };
-document.querySelectorAll('#nav button').forEach(b=>{b.hidden=(hiddenByRole[role]||hiddenByRole.observer).includes(b.dataset.view)});
+document.querySelectorAll('#nav button').forEach(b=>{b.hidden=(hiddenByRole[role]||hiddenByRole.observer).includes(b.dataset.view)});$('financeNav').hidden=role!=='super_admin';
 $('tenantNav').hidden=!['super_admin','shop_admin'].includes(role);
 $('tenantCreatePanel').classList.toggle('hidden',role!=='super_admin');
 const shopAdminRoleOption=$('staffRole').querySelector('option[value="shop_admin"]');if(shopAdminRoleOption)shopAdminRoleOption.hidden=role!=='super_admin';if(role!=='super_admin'&&$('staffRole').value==='shop_admin')$('staffRole').value='manager';
