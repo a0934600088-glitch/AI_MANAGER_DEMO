@@ -42,6 +42,7 @@ main{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display
    <button data-view="ai"><span class="ico">✳</span>Эффективность AI</button>
    <button data-view="integrations"><span class="ico">⛓</span>Интеграции</button>
    <button data-view="tenants" id="tenantNav"><span class="ico">▣</span>Магазины и сотрудники</button>
+   <button data-view="finance" id="financeNav"><span class="ico">₴</span>Финансы</button>
   </nav></div>
   <div class="side-bottom">AI Manager · <span id="version">Версия AI Manager проверяется…</span><br><span id="databaseStatus">PostgreSQL: проверка…</span><br><span id="providerStatus">Каталоги: проверка…</span><span id="dbStatus" class="hidden">База данных: проверка…</span></div>
  </aside>
@@ -62,6 +63,55 @@ main{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display
      <section class="panel"><h2>Новый сотрудник</h2><form id="createStaffForm"><label class="field">Магазин<select id="staffTenantId" required></select></label><label class="field">Логин<input id="staffUsername" required minlength="3" maxlength="120" autocomplete="off"></label><label class="field">Имя сотрудника<input id="staffDisplayName" maxlength="160"></label><label class="field">Пароль (минимум 12 символов)<input id="staffPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label><label class="field">Роль<select id="staffRole"><option value="manager">Менеджер</option><option value="observer">Наблюдатель</option><option value="shop_admin">Администратор магазина</option></select></label><button type="submit">Создать сотрудника</button><div class="note" id="staffCreateMessage"></div></form></section>
     </div>
     <section class="panel"><h2>Сотрудники выбранного магазина</h2><div class="scroll" id="tenantUsers">Выберите магазин</div></section>
+   </section>
+
+   <section class="view hidden" id="view-finance">
+    <div class="grid" id="financeMetrics"></div>
+    <section class="panel">
+     <h2>Финансовый период</h2>
+     <div class="columns">
+      <label class="field">С даты<input type="date" id="financeStart"></label>
+      <label class="field">По дату<input type="date" id="financeEnd"></label>
+     </div>
+     <div style="display:flex;gap:9px;flex-wrap:wrap"><button type="button" id="financeApply">Применить</button><button type="button" class="quiet" id="financeClear">Весь период</button><button type="button" class="quiet" id="financeExport">Экспорт CSV</button></div>
+     <div class="note" id="financeStatus">Финансовые операции ещё не загружены.</div>
+    </section>
+    <div class="columns">
+     <section class="panel">
+      <h2 id="financeFormTitle">Новая операция</h2>
+      <form id="financeForm">
+       <input type="hidden" id="financeId">
+       <label class="field">Тип операции<select id="financeKind"><option value="expense">Расход</option><option value="income">Доход</option></select></label>
+       <label class="field">Категория<input id="financeCategory" required maxlength="80" placeholder="Сервер, электричество, разработка…"></label>
+       <div class="columns">
+        <label class="field">Сумма<input id="financeAmount" type="number" min="0.01" step="0.01" required></label>
+        <label class="field">Валюта<select id="financeCurrency"><option>UAH</option><option>USD</option><option>EUR</option></select></label>
+       </div>
+       <label class="field">Дата операции<input id="financeDate" type="date" required></label>
+       <label class="field">Описание<input id="financeDescription" maxlength="500"></label>
+       <label class="field">Контрагент / получатель<input id="financeCounterparty" maxlength="160"></label>
+       <label class="field">Способ оплаты<input id="financePayment" maxlength="80" placeholder="Карта, перевод, наличные…"></label>
+       <label class="field">Периодичность<select id="financeRecurrence"><option value="none">Разовая</option><option value="monthly">Ежемесячная</option><option value="annually">Ежегодная</option></select></label>
+       <button type="submit" id="financeSave">Сохранить операцию</button><button type="button" class="quiet hidden" id="financeCancel">Отмена редактирования</button>
+      </form>
+     </section>
+     <section class="panel">
+      <h2>План расходов</h2>
+      <form id="financeBudgetForm">
+       <label class="field">Месяц<input type="month" id="budgetMonth" required></label>
+       <label class="field">Категория<input id="budgetCategory" maxlength="80" required placeholder="Инфраструктура"></label>
+       <div class="columns">
+        <label class="field">Лимит<input id="budgetAmount" type="number" min="0.01" step="0.01" required></label>
+        <label class="field">Валюта<select id="budgetCurrency"><option>UAH</option><option>USD</option><option>EUR</option></select></label>
+       </div>
+       <button type="submit">Сохранить бюджет</button>
+       <div class="note" id="budgetStatus">Бюджеты задаются отдельно по категории и валюте.</div>
+      </form>
+      <h2 style="margin-top:22px">Установленные лимиты</h2><div class="scroll" id="financeBudgets"></div>
+     </section>
+    </div>
+    <section class="panel"><h2>Доходы и расходы</h2><div class="scroll" id="financeTransactions"></div></section>
+    <section class="panel" style="margin-top:13px"><h2>История изменений</h2><div class="scroll" id="financeAudit"></div><div class="note">Изменения и удаления фиксируются отдельно. Удалённые операции остаются в журнале аудита.</div></section>
    </section>
    <section class="panel" style="margin-top:14px"><h2>Последние системные события</h2><div class="scroll" id="events"></div></section>
    <p class="note">Аналитика показывает только сохранённые события. Отсутствующие интеграции и неполный сбор данных явно обозначаются, а не заменяются догадками.</p>
@@ -109,7 +159,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const u=$(
  manager:['crm','sales','ai','integrations','tenants'],
  observer:['vehicles','parts','crm','sales','ai','integrations','tenants']
 };
-document.querySelectorAll('#nav button').forEach(b=>{b.hidden=(hiddenByRole[role]||hiddenByRole.observer).includes(b.dataset.view)});
+document.querySelectorAll('#nav button').forEach(b=>{b.hidden=(hiddenByRole[role]||hiddenByRole.observer).includes(b.dataset.view)});$('financeNav').hidden=role!=='super_admin';
 $('tenantNav').hidden=!['super_admin','shop_admin'].includes(role);
 $('tenantCreatePanel').classList.toggle('hidden',role!=='super_admin');
 const shopAdminRoleOption=$('staffRole').querySelector('option[value="shop_admin"]');if(shopAdminRoleOption)shopAdminRoleOption.hidden=role!=='super_admin';if(role!=='super_admin'&&$('staffRole').value==='shop_admin')$('staffRole').value='manager';
@@ -118,7 +168,67 @@ else if(role==='shop_admin')$('sidebar').querySelector('.side-brand small').text
 else if(role==='observer')$('sidebar').querySelector('.side-brand small').textContent='Наблюдатель · '+(currentUser.display_name||currentUser.username);
 else $('sidebar').querySelector('.side-brand small').textContent='Менеджер магазина · '+(currentUser.display_name||currentUser.username);
 $('pageTitle').textContent=role==='super_admin'?'Административная аналитика':role==='shop_admin'?'Кабинет администратора магазина':role==='observer'?'Кабинет наблюдателя':'Кабинет менеджера магазина';$('login').classList.add('hidden');$('app').classList.remove('hidden');$('password').value='';await load()}catch(err){const failedToken=auth;auth='';currentUser=null;if(failedToken){await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+failedToken}}).catch(()=>{})}$('loginError').textContent=err.message;$('password').value=''}finally{$('loginButton').disabled=false;$('loginButton').textContent='Войти в систему'}});
-$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b&&!b.hidden){showView(b.dataset.view);if(b.dataset.view==='tenants')loadTenantManagement().catch(err=>$('tenantUsers').textContent=err.message)}});$('refresh').onclick=load;$('days').onchange=()=>{if(auth)load()};$('logout').onclick=async()=>{const token=auth;auth='';currentUser=null;data=null;conversationData=[];await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}}).catch(()=>{});$('app').classList.add('hidden');$('login').classList.remove('hidden');$('username').value='';$('password').value='';$('loginError').textContent='';$('accessMode').value='admin';document.querySelectorAll('.login-choice').forEach(item=>item.classList.toggle('active',item.dataset.access==='admin'));$('username').placeholder='Логин администратора';$('username').focus()};$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');
+
+let financeRows=[];
+function financeRange(){return {start:$('financeStart').value,end:$('financeEnd').value}}
+function financeQuery(){const q=new URLSearchParams();const r=financeRange();if(r.start)q.set('start',r.start);if(r.end)q.set('end',r.end);return q.toString()?'?'+q.toString():''}
+function financeMoney(value,currency){return Number(value||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+currency}
+function renderFinance(summary,rows,budgets,audit){
+ const cards=[];(summary.totals_by_currency||[]).forEach(x=>{cards.push(metric('Доходы · '+x.currency,financeMoney(x.income,x.currency)));cards.push(metric('Расходы · '+x.currency,financeMoney(x.expenses,x.currency)));cards.push(metric('Баланс · '+x.currency,financeMoney(x.net,x.currency)))});
+ $('financeMetrics').innerHTML=cards.length?cards.join(''):metric('Операции','0','Добавь первую доходную или расходную запись.');
+ $('financeTransactions').innerHTML=rows.length?'<table><thead><tr><th>Дата</th><th>Тип</th><th>Категория</th><th>Сумма</th><th>Описание</th><th>Контрагент</th><th>Периодичность</th><th>Действия</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.occurred_on)+'</td><td>'+ (x.kind==='income'?'<span class="good">Доход</span>':'<span class="bad">Расход</span>')+'</td><td>'+esc(x.category)+'</td><td>'+esc(financeMoney(x.amount,x.currency))+'</td><td>'+esc(x.description)+'</td><td>'+esc(x.counterparty)+'</td><td>'+esc(x.recurrence==='monthly'?'Ежемесячно':x.recurrence==='annually'?'Ежегодно':'Разовая')+'</td><td><button class="quiet" data-finance-edit="'+x.id+'">Изменить</button> <button class="quiet" data-finance-delete="'+x.id+'">Удалить</button></td></tr>').join('')+'</tbody></table>':'<div class="empty">За выбранный период финансовых операций нет. Добавь первую запись через форму выше.</div>';
+ $('financeBudgets').innerHTML=budgets.length?table(budgets,[['month','Месяц'],['category','Категория'],['amount','Лимит'],['currency','Валюта']]):'<p class="muted">Бюджеты пока не заданы.</p>';
+ $('financeAudit').innerHTML=audit.length?table(audit.map(x=>({occurred_at:x.occurred_at,transaction_id:x.transaction_id,action:x.action,actor_id:x.actor_id,details:x.after_data?.category||x.before_data?.category||'—'})),[['occurred_at','Время'],['transaction_id','Операция'],['action','Действие'],['actor_id','Администратор ID'],['details','Категория']]):'<p class="muted">История пока пуста.</p>';
+ $('financeStatus').textContent='Загружено операций: '+rows.length+'. Валюты считаются раздельно — конвертация не выполняется.';
+}
+async function loadFinance(){
+ if(!currentUser||currentUser.role!=='super_admin')return;
+ $('financeStatus').textContent='Загрузка финансовых данных…';
+ try{
+  const q=financeQuery();
+  const [s,t,b,a]=await Promise.all([
+   managementFetch('/api/admin/finance/summary'+q),
+   managementFetch('/api/admin/finance/transactions'+q),
+   managementFetch('/api/admin/finance/budgets'),
+   managementFetch('/api/admin/finance/audit')
+  ]);
+  financeRows=t.transactions||[];
+  renderFinance(s,financeRows,b.budgets||[],a.history||[]);
+ }catch(e){$('financeStatus').textContent='Ошибка загрузки финансов: '+e.message}
+}
+function resetFinanceForm(){
+ $('financeForm').reset();$('financeId').value='';$('financeDate').value=new Date().toISOString().slice(0,10);
+ $('financeFormTitle').textContent='Новая операция';$('financeSave').textContent='Сохранить операцию';$('financeCancel').classList.add('hidden');
+}
+$('financeForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const id=$('financeId').value;
+ const payload={kind:$('financeKind').value,category:$('financeCategory').value.trim(),amount:$('financeAmount').value,currency:$('financeCurrency').value,occurred_on:$('financeDate').value,description:$('financeDescription').value.trim(),counterparty:$('financeCounterparty').value.trim(),payment_method:$('financePayment').value.trim(),is_recurring:$('financeRecurrence').value!=='none',recurrence:$('financeRecurrence').value};
+ $('financeSave').disabled=true;
+ try{await managementFetch('/api/admin/finance/transactions'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});resetFinanceForm();await loadFinance()}
+ catch(err){$('financeStatus').textContent='Не удалось сохранить операцию: '+err.message}
+ finally{$('financeSave').disabled=false}
+});
+$('financeCancel').onclick=resetFinanceForm;
+$('financeTransactions').addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-finance-edit]'),del=e.target.closest('[data-finance-delete]');
+ if(edit){const row=financeRows.find(x=>String(x.id)===edit.dataset.financeEdit);if(!row)return;
+  $('financeId').value=row.id;$('financeKind').value=row.kind;$('financeCategory').value=row.category;$('financeAmount').value=row.amount;$('financeCurrency').value=row.currency;$('financeDate').value=row.occurred_on;$('financeDescription').value=row.description;$('financeCounterparty').value=row.counterparty;$('financePayment').value=row.payment_method;$('financeRecurrence').value=row.recurrence;$('financeFormTitle').textContent='Редактирование операции #'+row.id;$('financeSave').textContent='Сохранить изменения';$('financeCancel').classList.remove('hidden');$('financeForm').scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ if(del){if(!confirm('Удалить операцию? Запись исчезнет из реестра, но останется в истории аудита.'))return;
+  try{await managementFetch('/api/admin/finance/transactions/'+encodeURIComponent(del.dataset.financeDelete),{method:'DELETE'});await loadFinance()}catch(err){$('financeStatus').textContent='Не удалось удалить: '+err.message}
+ }
+});
+$('financeApply').onclick=loadFinance;
+$('financeClear').onclick=()=>{$('financeStart').value='';$('financeEnd').value='';loadFinance()};
+$('financeExport').onclick=async()=>{
+ try{const r=await fetch(API+'/api/admin/finance/export.csv'+financeQuery(),{headers:{Authorization:'Bearer '+auth}});if(!r.ok)throw Error('HTTP '+r.status);const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ai-manager-finance.csv';a.click();URL.revokeObjectURL(url)}catch(e){$('financeStatus').textContent='Экспорт не выполнен: '+e.message}
+};
+$('financeBudgetForm').addEventListener('submit',async e=>{
+ e.preventDefault();const month=$('budgetMonth').value;if(!month)return;
+ try{await managementFetch('/api/admin/finance/budgets',{method:'PUT',body:JSON.stringify({month:month+'-01',category:$('budgetCategory').value.trim(),amount:$('budgetAmount').value,currency:$('budgetCurrency').value})});$('budgetStatus').textContent='Бюджет сохранён.';$('budgetCategory').value='';$('budgetAmount').value='';await loadFinance()}catch(err){$('budgetStatus').textContent='Ошибка: '+err.message}
+});
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b&&!b.hidden){showView(b.dataset.view);if(b.dataset.view==='tenants')loadTenantManagement().catch(err=>$('tenantUsers').textContent=err.message);if(b.dataset.view==='finance')loadFinance()}});$('refresh').onclick=()=>{load();if(document.querySelector('#view-finance:not(.hidden)'))loadFinance()};$('days').onchange=()=>{if(auth)load()};$('logout').onclick=async()=>{const token=auth;auth='';currentUser=null;data=null;conversationData=[];await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}}).catch(()=>{});$('app').classList.add('hidden');$('login').classList.remove('hidden');$('username').value='';$('password').value='';$('loginError').textContent='';$('accessMode').value='admin';document.querySelectorAll('.login-choice').forEach(item=>item.classList.toggle('active',item.dataset.access==='admin'));$('username').placeholder='Логин администратора';$('username').focus()};$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');
 fetch(API+'/health').then(r=>r.json()).then(d=>{$('version').textContent='AI Manager v'+(d.version||'unknown');$('dbStatus').textContent='База данных: '+(d.analytics_database?.status==='connected'?'подключена':'недоступна');$('databaseStatus').textContent='PostgreSQL: '+(d.analytics_database?.status==='connected'?'подключена':'недоступна');$('providerStatus').textContent='Каталоги: '+(d.providers?.some(p=>p.enabled)?'настроены':'не настроены')}).catch(()=>$('version').textContent='backend недоступен');
 const uiLanguage=$('uiLanguage');if(window.AIManagerUiLanguage){const lang=AIManagerUiLanguage.preferred();uiLanguage.value=lang;AIManagerUiLanguage.set(lang);uiLanguage.addEventListener('change',()=>AIManagerUiLanguage.set(uiLanguage.value));}
 </script>
