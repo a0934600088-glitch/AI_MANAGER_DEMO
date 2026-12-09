@@ -858,8 +858,14 @@ async def plan_parts_oem_diagrams(
     catalog: str = "VW",
     epis_typ: int | None = None,
     lang: Literal["en", "ru", "de"] = "en",
+    user: dict = Depends(current_user),
 ):
-    """Search an OEM number and retrieve VAG catalogue diagrams that show it."""
+    """Admin-only test endpoint: search an OEM number and retrieve VAG diagrams."""
+    auth.require_role(user, "super_admin")
+    if not number.strip() or len(number.strip()) > 80:
+        raise HTTPException(status_code=422, detail="OEM number must contain 1–80 characters.")
+    if catalog.strip().upper() not in {"AU", "VW", "SK", "SE", "PO", "ML"}:
+        raise HTTPException(status_code=422, detail="VAG catalog must be AU, VW, SK, SE, PO or ML.")
     if not PLAN_PARTS_ADAPTER:
         raise HTTPException(status_code=503, detail={
             "provider": "plan_parts", "status": "not_configured",
