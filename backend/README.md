@@ -121,3 +121,14 @@ A missing `hasSubgroups` flag is treated as unknown rather than false. The adapt
 - Production migration rehearsal, backup/restore validation and post-deployment smoke tests have not yet been performed.
 - Session rate limiting, lockout, invitation email flow, durable customer profiles and full chat transcripts are not implemented.
 - This release isolates existing analytics and request telemetry; it is not a complete CRM/customer-history implementation.
+
+
+## Secondary test provider: plan.parts (v2.4.40)
+
+- TradeSoft remains the primary VIN-specific OEM catalogue provider; it is not removed or replaced.
+- plan.parts is an optional, separately enabled test relay. Configure `PLAN_PARTS_API_KEY` and `PLAN_PARTS_ENABLED=true` as Railway service variables. The API uses Bearer authentication.
+- `GET /api/catalog/v1/oem-number/{number}/diagrams?catalog=VW&epis_typ={vehicle_type_id}` is super-admin-only; it searches the supplied OEM number and requests VAG part images/diagrams. The `epis_typ` filter is optional; without it, the provider may return diagrams across vehicle types. The response preserves the upstream search and image payloads rather than fabricating callouts.
+- Each successful OEM search costs 2 plan.parts tokens; each successful VAG diagram-image request costs 1 token. The free account bonus is a one-time balance, not an unlimited free tier. Check current balance before testing.
+- The provider's public OpenAPI documents a free ready VIN for the separate OEM-by-VIN beta: `JTDKB20U883408205` (Toyota Prius), whose session steps are stated to be free. That beta is not the same endpoint as the VAG OEM-number image route.
+- IMPORTANT LICENSING: plan.parts terms state that returned third-party data may be used solely for internal business purposes and may not be resold or sublicensed without prior written permission. This integration is for internal technical evaluation only. Do not expose its diagrams/data to AI Manager customers or use it as a production SaaS catalogue unless written redistribution/display rights are obtained.
+- No provider response has been live-verified until a valid API key is configured and an actual request succeeds. No API key is committed to Git.
