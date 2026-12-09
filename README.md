@@ -51,3 +51,11 @@ The backend serves the messenger at / and API docs at /docs. Provider and admini
 - Brake-only front/rear/drum/parking classification remains isolated to brake searches.
 - The terminology engine distinguishes engine pistons, piston rings, brake-caliper pistons and parking-brake shoes; it does not treat these as interchangeable parts.
 - Expanded query length is bounded and the backend trace records the bounded part query for troubleshooting. Compatibility, OE numbers, stock and prices continue to come only from authoritative catalogue/CRM sources.
+
+
+## Optional OEM-number diagram test provider (2.4.40)
+- plan.parts is added as a secondary, opt-in test relay; TradeSoft remains intact as the primary VIN-specific OEM catalogue.
+- The backend endpoint `GET /api/catalog/v1/oem-number/{number}/diagrams?catalog=VW&epis_typ={vehicle_type_id}` requests an OEM-number match and VAG diagram images. Use `epis_typ` to restrict the result to a vehicle type when known.
+- Enable with server-side Railway variables `PLAN_PARTS_ENABLED=true` and `PLAN_PARTS_API_KEY`. Never place the key in frontend code or Git.
+- A free account receives a one-time token bonus, not unlimited free access. The two successful calls cost 3 tokens total.
+- Provider terms restrict results to internal business use and prohibit resale/sublicensing without written permission. This integration is test-only; no customer-facing production use is authorized by the public terms.
