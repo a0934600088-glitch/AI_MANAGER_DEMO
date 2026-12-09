@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
+from app.providers.plan_parts import PlanPartsAdapter, PlanPartsError
 from app import auth, finance
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -25,16 +26,19 @@ if not APP_VERSION:
 TIMEOUT_SECONDS = float(os.getenv("CATALOG_TIMEOUT_SECONDS", "25"))
 TRADESOFT_API_TOKEN = os.getenv("TRADESOFT_API_TOKEN", "").strip()
 TRADESOFT_ENABLED = os.getenv("TRADESOFT_ENABLED", "false").strip().lower() == "true" and bool(TRADESOFT_API_TOKEN)
+PLAN_PARTS_API_KEY = os.getenv("PLAN_PARTS_API_KEY", "").strip()
+PLAN_PARTS_ENABLED = os.getenv("PLAN_PARTS_ENABLED", "false").strip().lower() == "true" and bool(PLAN_PARTS_API_KEY)
 ADMIN_API_TOKEN = os.getenv("ADMIN_API_TOKEN", "").strip()
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 admin_auth = HTTPBasic(auto_error=False)
 bearer_auth = HTTPBearer(auto_error=False)
 TRADESOFT_ADAPTER = TradesoftPartsCatalogsAdapter(TRADESOFT_API_TOKEN, timeout_seconds=TIMEOUT_SECONDS) if TRADESOFT_ENABLED else None
+PLAN_PARTS_ADAPTER = PlanPartsAdapter(PLAN_PARTS_API_KEY, timeout_seconds=TIMEOUT_SECONDS) if PLAN_PARTS_ENABLED else None
 app = FastAPI(
     title="AI Manager Catalog API",
     version=APP_VERSION,
-    description="OEM catalogue search through TradeSoft Parts.Catalogs.",
+    description="OEM catalogue search through TradeSoft Parts.Catalogs and optional plan.parts test relay.",
 )
 
 _configured_origins = os.getenv("CORS_ORIGINS", "")
@@ -242,6 +246,7 @@ async def health():
         "analytics_database": database,
         "providers": [
             {"id": "tradesoft_parts_catalogs", "type": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED},
+            {"id": "plan_parts", "type": "oem_diagram_relay", "enabled": PLAN_PARTS_ENABLED},
         ],
     }
 
@@ -529,14 +534,18 @@ async def admin_finance_export(start: date | None = None, end: date | None = Non
 @app.get("/api/catalog/v1/providers")
 async def providers():
     return {
-        "limit": 1,
-        "configured": int(TRADESOFT_ENABLED),
+        "limit": 2,
+        "configured": int(TRADESOFT_ENABLED) + int(PLAN_PARTS_ENABLED),
         "primary_provider": "tradesoft_parts_catalogs" if TRADESOFT_ENABLED else None,
         "providers": [
             {"id": "tradesoft_parts_catalogs", "name": "TradeSoft OEM Parts.Catalogs",
              "kind": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED,
              "capabilities": ["vin_decode", "frame_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
              "authentication": "Server-side API key"},
+            {"id": "plan_parts", "name": "plan.parts OEM diagram relay",
+             "kind": "oem_diagram_relay", "enabled": PLAN_PARTS_ENABLED,
+             "capabilities": ["oem_number_search", "vag_part_diagram_images"],
+             "authentication": "Server-side Bearer API key", "test_mode": True},
         ],
     }
 
@@ -840,4 +849,48 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
             "provider": "tradesoft_parts_catalogs",
             "status": getattr(exc, "code", "unavailable"),
             "message": str(exc)[:240],
+        }) from exc
+
+
+@app.get("/api/catalog/v1/oem-number/{number}/diagrams")
+async def plan_parts_oem_diagrams(
+    number: str,
+    catalog: str = "VW",
+    epis_typ: int | None = None,
+    lang: Literal["en", "ru", "de"] = "en",
+):
+    """Search an OEM number and retrieve VAG catalogue diagrams that show it."""
+    if not PLAN_PARTS_ADAPTER:
+        raise HTTPException(status_code=503, detail={
+            "provider": "plan_parts", "status": "not_configured",
+            "message": "Configure PLAN_PARTS_API_KEY and PLAN_PARTS_ENABLED=true on the backend.",
+        })
+    started = asyncio.get_running_loop().time()
+    try:
+        search_result = await PLAN_PARTS_ADAPTER.search_oem(number, lang)
+        image_result = await PLAN_PARTS_ADAPTER.part_images(number, catalog, epis_typ)
+        elapsed = (asyncio.get_running_loop().time() - started) * 1000
+        trace("OEM number diagram lookup", "plan_parts", "success",
+              "plan.parts returned OEM search and VAG diagram-image results", {
+                  "catalog": catalog, "vehicle_type_filter": epis_typ,
+                  "oem_number_length": len(number), "elapsed_ms": elapsed,
+              })
+        return {
+            "status": "success",
+            "provider": "plan_parts",
+            "oem_number": number,
+            "catalog": catalog.upper(),
+            "vehicle_type_filter": epis_typ,
+            "search": search_result,
+            "diagrams": image_result,
+            "billing_note": "Provider charges 2 tokens for OEM search and 1 token for diagram images on successful responses.",
+            "is_demo_data": False,
+        }
+    except PlanPartsError as exc:
+        elapsed = (asyncio.get_running_loop().time() - started) * 1000
+        trace("OEM number diagram lookup", "plan_parts", "error", str(exc), {
+            "status": exc.code, "elapsed_ms": elapsed, "catalog": catalog,
+        })
+        raise HTTPException(status_code=exc.status_code or 502, detail={
+            "provider": "plan_parts", "status": exc.code, "message": str(exc),
         }) from exc
