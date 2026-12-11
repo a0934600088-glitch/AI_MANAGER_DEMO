@@ -8,7 +8,7 @@ class OemCatalogValidationTests(unittest.TestCase):
     def test_vin_fingerprint_normalizes_case_and_whitespace(self):
         with patch.dict("os.environ", {"OEM_VIN_HASH_KEY": "x" * 64}):
             self.assertEqual(
-                oem_catalog.vin_fingerprint(" wvwzzzauzjp594600 "),
+                oem_catalog.vin_fingerprint(" vwvzzzauzjp594600 "),
                 oem_catalog.vin_fingerprint("VWVZZZAUZJP594600"),
             )
 
