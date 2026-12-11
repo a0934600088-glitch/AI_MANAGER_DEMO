@@ -6,16 +6,23 @@ from app import oem_catalog
 
 class OemCatalogValidationTests(unittest.TestCase):
     def test_vin_fingerprint_normalizes_case_and_whitespace(self):
-        self.assertEqual(
-            oem_catalog.vin_fingerprint(" wvwzzzauzjp594600 "),
-            oem_catalog.vin_fingerprint("VWVZZZAUZJP594600"),
-        )
+        with patch.dict("os.environ", {"OEM_VIN_HASH_KEY": "x" * 64}):
+            self.assertEqual(
+                oem_catalog.vin_fingerprint(" wvwzzzauzjp594600 "),
+                oem_catalog.vin_fingerprint("VWVZZZAUZJP594600"),
+            )
 
-    def test_vin_fingerprint_rejects_non_17_character_input(self):
-        for value in ("", "123", "VWVZZZAUZJP59460"):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    oem_catalog.vin_fingerprint(value)
+    def test_vin_fingerprint_rejects_invalid_vin_characters(self):
+        with patch.dict("os.environ", {"OEM_VIN_HASH_KEY": "x" * 64}):
+            for value in ("", "123", "VWVZZZAUZJP59460", "VWVZZZAUZJP59460I"):
+                with self.subTest(value=value):
+                    with self.assertRaises(ValueError):
+                        oem_catalog.vin_fingerprint(value)
+
+    def test_vin_fingerprint_requires_private_key(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(RuntimeError):
+                oem_catalog.vin_fingerprint("VWVZZZAUZJP594600")
 
     def test_storage_requires_all_private_bucket_credentials(self):
         with patch.dict("os.environ", {
