@@ -8,7 +8,9 @@ has explicit storage/redistribution permission and the asset is marked verified.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
+import re
 from threading import Lock
 from urllib.parse import urlparse, urlunparse
 
@@ -35,9 +37,12 @@ def _connect():
 
 def vin_fingerprint(vin: str) -> str:
     normalized = vin.strip().upper()
-    if len(normalized) != 17:
-        raise ValueError("VIN must contain exactly 17 characters")
-    return hashlib.sha256(normalized.encode("ascii")).hexdigest()
+    if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", normalized):
+        raise ValueError("VIN must contain 17 valid VIN characters")
+    secret = os.getenv("OEM_VIN_HASH_KEY", "").encode("utf-8")
+    if len(secret) < 32:
+        raise RuntimeError("OEM_VIN_HASH_KEY must be configured with at least 32 characters")
+    return hmac.new(secret, normalized.encode("ascii"), hashlib.sha256).hexdigest()
 
 
 def ensure_schema() -> None:
