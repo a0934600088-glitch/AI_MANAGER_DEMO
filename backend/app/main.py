@@ -265,6 +265,18 @@ async def admin_oem_summary(user: dict = Depends(current_user)):
     return await asyncio.to_thread(oem_catalog.summary)
 
 
+@app.get("/api/admin/oem/diagrams/{diagram_id}/download-url")
+async def admin_oem_diagram_download_url(diagram_id: int, user: dict = Depends(current_user)):
+    auth.require_role(user, "super_admin")
+    try:
+        url = await asyncio.to_thread(oem_catalog.diagram_download_url, diagram_id)
+        return {"url": url, "expires_in_seconds": 300}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Private diagram storage is unavailable.") from exc
+
+
 @app.get("/api/admin/oem/manufacturers")
 async def admin_oem_manufacturers(user: dict = Depends(current_user)):
     auth.require_role(user, "super_admin")
