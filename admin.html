@@ -276,8 +276,8 @@ async function loadOemCatalog(){
   $('oemPartCount').textContent=Number(c.original_parts||0).toLocaleString('ru-RU');
   $('oemDiagramCount').textContent=Number(c.factory_diagrams||0).toLocaleString('ru-RU');
   $('oemConnectionState').textContent='Отдельная PostgreSQL подключена. Проверенных источников: '+Number(c.approved_sources||0)+'. Активных импортов: '+Number(c.active_imports||0)+'. Хранилище схем: '+(health.diagram_storage_configured?'подключено':'не настроено')+'.';
-  oemServerBrands=brands.manufacturers||[];
-  $('oemBrandCount').textContent=oemServerBrands.length;
+  oemServerBrands=(brands.manufacturers&&brands.manufacturers.length)?brands.manufacturers:null;
+  $('oemBrandCount').textContent=oemServerBrands?oemServerBrands.length:OEM_BRANDS.length;
   renderOemBrands();
  }catch(err){
   oemServerBrands=null;
