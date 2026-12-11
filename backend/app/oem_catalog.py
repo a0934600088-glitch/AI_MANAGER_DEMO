@@ -301,6 +301,37 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def diagram_download_url(diagram_id: int) -> str:
+    """Return a short-lived signed URL only for a verified, licensed diagram."""
+    if not diagram_storage_configured():
+        raise RuntimeError("Private diagram object storage is not configured")
+    ensure_schema()
+    with _connect() as conn:
+        row = conn.execute("""
+            SELECT d.object_key, d.mime_type
+            FROM oem_diagrams d
+            JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed
+            WHERE d.id=%s AND d.verified
+        """, (diagram_id,)).fetchone()
+    if not row:
+        raise LookupError("Verified and licensed diagram not found")
+    import boto3
+    from botocore.config import Config
+    client = boto3.client(
+        "s3",
+        endpoint_url=os.environ["OEM_S3_ENDPOINT_URL"],
+        aws_access_key_id=os.environ["OEM_S3_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["OEM_S3_SECRET_ACCESS_KEY"],
+        region_name=os.getenv("OEM_S3_REGION", "iad"),
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+    return client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": os.environ["OEM_S3_BUCKET"], "Key": row["object_key"]},
+        ExpiresIn=300,
+    )
+
+
 def diagram_storage_configured() -> bool:
     required = ("OEM_S3_ENDPOINT_URL","OEM_S3_BUCKET","OEM_S3_ACCESS_KEY_ID","OEM_S3_SECRET_ACCESS_KEY")
     return all(os.getenv(key, "").strip() for key in required)
