@@ -12,7 +12,7 @@ The OEM catalogue is an independent data domain. It does not use the existing pa
 
 ### VIN -> diagram -> OEM workflow
 1. Validate VIN syntax and resolve the vehicle against an authorized source.
-2. Resolve a canonical vehicle variant. Store only SHA-256 VIN fingerprint for deduplication; do not persist raw VIN or customer chat data in the OEM database.
+2. Resolve a canonical vehicle variant. Store only a keyed HMAC-SHA-256 VIN fingerprint for deduplication; the key is a Railway-managed secret. Do not persist raw VIN or customer chat data in the OEM database.
 3. Find diagrams for that exact variant, not merely make/model/year.
 4. Require a verified diagram asset, source provenance, and explicit storage permission.
 5. Link diagram callouts to verified OE part records.
@@ -33,7 +33,7 @@ The OEM catalogue is an independent data domain. It does not use the existing pa
 No fabricated percentages. A percentage is returned only when a reviewed coverage target exists for that manufacturer and metric. The target record stores its basis and review timestamp. Without a target, UI must display “— / нет базы для расчёта”.
 
 ### Not enabled until configured
-The runtime requires `OEM_DATABASE_URL` for database operations and `OEM_S3_ENDPOINT_URL`, `OEM_S3_BUCKET`, `OEM_S3_ACCESS_KEY_ID`, `OEM_S3_SECRET_ACCESS_KEY` for object storage. Secrets must be generated/managed in Railway, never committed to Git. The TradeSoft API licence must explicitly permit the intended persistence and storage before any of its payloads are imported.
+The runtime requires `OEM_DATABASE_URL` for database operations and `OEM_VIN_HASH_KEY` (32+ random characters) for keyed VIN fingerprints and `OEM_S3_ENDPOINT_URL`, `OEM_S3_BUCKET`, `OEM_S3_ACCESS_KEY_ID`, `OEM_S3_SECRET_ACCESS_KEY` for object storage. Secrets must be generated/managed in Railway, never committed to Git. The TradeSoft API licence must explicitly permit the intended persistence and storage before any of its payloads are imported.
 
 ### Current limitations
 This release provides the data model and read/query foundation. It does not claim to contain a global OEM dataset, actual factory diagrams, a licensed bulk import, or complete VIN coverage. Those require source agreements and data ingestion.
