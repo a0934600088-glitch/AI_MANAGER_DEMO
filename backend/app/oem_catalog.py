@@ -500,17 +500,27 @@ def _verify_private_diagram_asset(source_key: str, object_key: str,
         raise ValueError("Diagram object key must be isolated under its source prefix")
     if not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256):
         raise ValueError("Diagram SHA-256 must contain 64 hexadecimal characters")
-    head = _private_s3_client().head_object(
-        Bucket=os.environ["OEM_S3_BUCKET"], Key=object_key
-    )
+    client = _private_s3_client()
+    bucket = os.environ["OEM_S3_BUCKET"]
+    head = client.head_object(Bucket=bucket, Key=object_key)
     size = int(head.get("ContentLength") or 0)
     if size < 1 or size > 25 * 1024 * 1024:
         raise ValueError("Diagram asset must be between 1 byte and 25 MB")
     if head.get("ContentType") != mime_type:
         raise ValueError("Diagram object MIME type does not match import manifest")
     metadata_hash = (head.get("Metadata") or {}).get("sha256", "").lower()
-    if not hmac.compare_digest(metadata_hash, expected_sha256.lower()):
+    if metadata_hash and not hmac.compare_digest(metadata_hash, expected_sha256.lower()):
         raise ValueError("Diagram object SHA-256 metadata does not match import manifest")
+    asset = client.get_object(Bucket=bucket, Key=object_key)
+    body = asset["Body"]
+    try:
+        content = body.read(25 * 1024 * 1024 + 1)
+    finally:
+        body.close()
+    if len(content) != size or not hmac.compare_digest(
+        hashlib.sha256(content).hexdigest(), expected_sha256.lower()
+    ):
+        raise ValueError("Diagram asset content does not match the declared SHA-256 checksum")
 
 def import_vag_brand_batch(
     source_key: str, brand_slug: str, brand_name: str, category: str,
