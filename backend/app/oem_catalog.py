@@ -706,6 +706,13 @@ def import_vag_brand_batch(
                 node_title = diagram["node_title"].strip()
                 if not node_title:
                     raise ValueError("Diagram node title is required")
+                existing_node = conn.execute("""
+                    SELECT node_title FROM oem_diagrams
+                    WHERE vehicle_variant_id=%s AND node_code=%s AND verified
+                    LIMIT 1
+                """, (variant_id, node_code)).fetchone()
+                if existing_node and existing_node["node_title"] != node_title:
+                    raise ValueError("Conflicting human-readable title for an existing diagram node")
                 values = (
                     variant_id, source["id"], node_code, node_title, title,
                     diagram.get("language", "en"), diagram["object_key"],
