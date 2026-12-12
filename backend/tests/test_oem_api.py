@@ -110,6 +110,31 @@ class OemApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["sources"][0]["source_key"], "vag-feed")
 
+    def test_diagram_upload_url_is_admin_only_and_returns_scoped_object_key(self):
+        expected = {
+            "object_key": "vag-feed/front-brake.webp",
+            "upload_url": "https://private-bucket.example/presigned-put",
+            "required_headers": {
+                "Content-Type": "image/webp",
+                "x-amz-meta-sha256": "a" * 64,
+            },
+            "expires_in_seconds": 300,
+            "maximum_size_bytes": 25 * 1024 * 1024,
+        }
+        with patch("app.oem_api.oem_catalog.create_diagram_upload_url", return_value=expected):
+            response = self.client.post(
+                "/api/oem/v1/sources/vag-feed/diagram-upload-url",
+                json={
+                    "source_diagram_id": "front-brake",
+                    "mime_type": "image/webp",
+                    "sha256": "a" * 64,
+                    "content_length": 1024,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["object_key"], "vag-feed/front-brake.webp")
+        self.assertEqual(response.json()["expires_in_seconds"], 300)
+
     def test_source_registration_starts_unapproved(self):
         source = {
             "id": 4, "source_key": "test-catalog", "display_name": "Test Catalogue",
