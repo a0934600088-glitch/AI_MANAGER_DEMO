@@ -4,16 +4,16 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.oem_api import require_catalog_access, router
+from app.oem_api import require_catalog_access, require_catalog_admin, router
 
 
 class OemApiTests(unittest.TestCase):
     def setUp(self):
         self.app = FastAPI()
         self.app.include_router(router)
-        self.app.dependency_overrides[require_catalog_access] = lambda: {
-            "id": 1, "role": "super_admin", "tenant_id": None
-        }
+        admin = {"id": 1, "username": "test-admin", "role": "super_admin", "tenant_id": None}
+        self.app.dependency_overrides[require_catalog_access] = lambda: admin
+        self.app.dependency_overrides[require_catalog_admin] = lambda: admin
         self.client = TestClient(self.app)
 
     def tearDown(self):
