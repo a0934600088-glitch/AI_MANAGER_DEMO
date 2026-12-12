@@ -60,6 +60,13 @@ class SourceReviewRequest(BaseModel):
     commercial_use_allowed: bool = False
 
 
+class DiagramUploadUrlRequest(BaseModel):
+    source_diagram_id: str = Field(min_length=1, max_length=160)
+    mime_type: str = Field(pattern=r"^(image/png|image/jpeg|image/webp)$")
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    content_length: int = Field(ge=1, le=25 * 1024 * 1024)
+
+
 class VariantImportRecord(BaseModel):
     record_id: str = Field(min_length=1, max_length=160)
     model: str = Field(min_length=1, max_length=120)
@@ -201,6 +208,30 @@ async def register_catalogue_source(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Source registration is unavailable.") from exc
+
+
+
+@router.post("/sources/{source_key}/diagram-upload-url")
+async def create_catalogue_diagram_upload_url(
+    source_key: str,
+    payload: DiagramUploadUrlRequest,
+    _: dict = Depends(require_catalog_admin),
+):
+    try:
+        result = await asyncio.to_thread(
+            oem_catalog.create_diagram_upload_url,
+            source_key, payload.source_diagram_id, payload.mime_type,
+            payload.sha256, payload.content_length,
+        )
+        return result
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Private diagram upload is unavailable.") from exc
 
 
 @router.put("/sources/{source_key}/review")
