@@ -450,18 +450,24 @@ def review_source(
         raise ValueError("Redistribution permission requires storage permission")
     ensure_schema()
     with _connect() as conn:
+        source = conn.execute("""
+            SELECT id,terms_url,license_reference FROM oem_sources
+            WHERE source_key=%s
+        """, (key,)).fetchone()
+        if not source:
+            raise LookupError("Catalogue source not found")
+        if not source["terms_url"] or not source["license_reference"]:
+            raise ValueError("Source terms URL and license reference are required before review")
         row = conn.execute("""
             UPDATE oem_sources
             SET storage_allowed=%s, redistribution_allowed=%s,
                 commercial_use_allowed=%s, reviewed_by=%s, reviewed_at=NOW()
-            WHERE source_key=%s
+            WHERE id=%s
             RETURNING id,source_key,display_name,storage_allowed,
                       redistribution_allowed,commercial_use_allowed,
                       reviewed_by,reviewed_at
         """, (storage_allowed, redistribution_allowed,
-              commercial_use_allowed, reviewer, key)).fetchone()
-    if not row:
-        raise LookupError("Catalogue source not found")
+              commercial_use_allowed, reviewer, source["id"])).fetchone()
     return dict(row)
 
 
@@ -537,14 +543,15 @@ def import_vag_brand_batch(
     with _connect() as conn:
         source = conn.execute("""
             SELECT id,storage_allowed,redistribution_allowed,commercial_use_allowed,
-                   reviewed_by,reviewed_at,license_reference
+                   reviewed_by,reviewed_at,license_reference,terms_url
             FROM oem_sources WHERE source_key=%s
         """, (key,)).fetchone()
     if not source:
         raise LookupError("Catalogue source not found")
     if not (source["storage_allowed"] and source["redistribution_allowed"]
             and source["commercial_use_allowed"] and source["reviewed_by"]
-            and source["reviewed_at"]):
+            and source["reviewed_at"] and source["license_reference"]
+            and source["terms_url"]):
         raise PermissionError("Source is not approved for storage, commercial use and redistribution")
 
     with _connect() as conn:
