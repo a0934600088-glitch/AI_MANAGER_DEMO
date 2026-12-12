@@ -112,10 +112,11 @@ class OemApiTests(unittest.TestCase):
 
     def test_diagram_upload_url_is_admin_only_and_returns_scoped_object_key(self):
         expected = {
-            "object_key": "vag-feed/front-brake.webp",
+            "object_key": "vag-feed/front-brake-" + "a" * 12 + ".webp",
             "upload_url": "https://private-bucket.example/presigned-put",
             "required_headers": {
                 "Content-Type": "image/webp",
+                "Content-Length": "1024",
                 "x-amz-meta-sha256": "a" * 64,
             },
             "expires_in_seconds": 300,
@@ -132,7 +133,7 @@ class OemApiTests(unittest.TestCase):
                 },
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["object_key"], "vag-feed/front-brake.webp")
+        self.assertEqual(response.json()["object_key"], "vag-feed/front-brake-" + "a" * 12 + ".webp")
         self.assertEqual(response.json()["expires_in_seconds"], 300)
 
     def test_source_registration_starts_unapproved(self):
