@@ -123,6 +123,7 @@ def ensure_schema() -> None:
                     vehicle_variant_id BIGINT NOT NULL REFERENCES oem_vehicle_variants(id),
                     source_id BIGINT NOT NULL REFERENCES oem_sources(id),
                     node_code TEXT NOT NULL,
+                    node_title TEXT NOT NULL DEFAULT '',
                     title TEXT NOT NULL,
                     language TEXT NOT NULL DEFAULT 'en',
                     object_key TEXT NOT NULL UNIQUE,
@@ -135,6 +136,7 @@ def ensure_schema() -> None:
                     UNIQUE(vehicle_variant_id, source_id, source_diagram_id)
                 )
             """)
+            conn.execute("ALTER TABLE oem_diagrams ADD COLUMN IF NOT EXISTS node_title TEXT NOT NULL DEFAULT ''")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS oem_parts (
                     id BIGSERIAL PRIMARY KEY,
@@ -195,6 +197,7 @@ def ensure_schema() -> None:
             conn.execute("CREATE INDEX IF NOT EXISTS ix_oem_part_number ON oem_parts(normalized_number, verified)")
             conn.execute("CREATE INDEX IF NOT EXISTS ix_oem_position_diagram ON oem_diagram_positions(diagram_id)")
             conn.execute("INSERT INTO oem_schema_migrations(version) VALUES (1) ON CONFLICT DO NOTHING")
+            conn.execute("INSERT INTO oem_schema_migrations(version) VALUES (2) ON CONFLICT DO NOTHING")
         _READY = True
 
 
@@ -700,18 +703,21 @@ def import_vag_brand_batch(
                     variant_id = found["id"] if found else None
                 if variant_id is None:
                     raise ValueError("Diagram references an unknown vehicle variant")
+                node_title = diagram["node_title"].strip()
+                if not node_title:
+                    raise ValueError("Diagram node title is required")
                 values = (
-                    variant_id, source["id"], node_code, title,
+                    variant_id, source["id"], node_code, node_title, title,
                     diagram.get("language", "en"), diagram["object_key"],
                     diagram["mime_type"], diagram["sha256"].lower(),
                     source_diagram_id, source["license_reference"],
                 )
                 inserted = conn.execute("""
                     INSERT INTO oem_diagrams
-                      (vehicle_variant_id,source_id,node_code,title,language,
+                      (vehicle_variant_id,source_id,node_code,node_title,title,language,
                        object_key,mime_type,sha256,source_diagram_id,
                        license_reference,verified)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE)
                     ON CONFLICT(vehicle_variant_id,source_id,source_diagram_id) DO NOTHING
                     RETURNING id
                 """, values).fetchone()
@@ -720,12 +726,12 @@ def import_vag_brand_batch(
                     accepted += 1
                 else:
                     existing = conn.execute("""
-                        SELECT id,node_code,title,language,object_key,mime_type,sha256
+                        SELECT id,node_code,node_title,title,language,object_key,mime_type,sha256
                         FROM oem_diagrams
                         WHERE vehicle_variant_id=%s AND source_id=%s AND source_diagram_id=%s
                     """, (variant_id, source["id"], source_diagram_id)).fetchone()
                     expected = {
-                        "node_code": node_code, "title": title,
+                        "node_code": node_code, "node_title": node_title, "title": title,
                         "language": diagram.get("language", "en"),
                         "object_key": diagram["object_key"], "mime_type": diagram["mime_type"],
                         "sha256": diagram["sha256"].lower(),
@@ -811,7 +817,7 @@ def list_vehicle_diagrams(vin: str) -> list[dict]:
     ensure_schema()
     with _connect() as conn:
         rows = conn.execute("""
-            SELECT d.id,d.node_code,d.title,d.language,d.mime_type,d.sha256,
+            SELECT d.id,d.node_code,d.node_title,d.title,d.language,d.mime_type,d.sha256,
                    m.name AS manufacturer,vv.model,vv.generation,
                    s.display_name AS source,s.license_reference
             FROM oem_vin_configurations vc
