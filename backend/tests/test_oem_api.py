@@ -29,6 +29,15 @@ class OemApiTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "not_found")
         self.assertIsNone(response.json()["vehicle"])
 
+    def test_vehicle_identify_normalizes_lowercase_and_whitespace(self):
+        with patch("app.oem_api.oem_catalog.identify_vehicle", return_value=None) as lookup:
+            response = self.client.post(
+                "/api/oem/v1/vehicles/identify",
+                json={"vin": " vwvzzzauzjp594600 "},
+            )
+        self.assertEqual(response.status_code, 200)
+        lookup.assert_called_once_with("VWVZZZAUZJP594600")
+
     def test_vehicle_identify_returns_verified_match(self):
         vehicle = {
             "manufacturer": "Volkswagen",
