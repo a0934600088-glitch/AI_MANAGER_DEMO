@@ -165,6 +165,7 @@ class OemApiTests(unittest.TestCase):
                     "source_diagram_id": "brake-front-01",
                     "variant_record_id": "golf-vii-ddya",
                     "node_code": "43-10",
+                    "node_title": "Front axle brake system",
                     "title": "Front brake",
                     "object_key": "approved-vag-feed/brake-front.webp",
                     "mime_type": "image/webp",
