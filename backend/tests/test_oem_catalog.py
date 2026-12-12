@@ -66,6 +66,46 @@ class OemCatalogValidationTests(unittest.TestCase):
                     )
         self.assertEqual(connection.execute.call_count, 1)
 
+    def test_diagram_upload_url_uses_approved_source_and_private_bucket(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.return_value = {
+            "storage_allowed": True,
+            "reviewed_at": True,
+            "terms_url": "https://example.com/terms",
+            "license_reference": "Licence v1",
+        }
+        s3 = MagicMock()
+        s3.generate_presigned_url.return_value = "https://private-bucket.example/upload"
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with patch("app.oem_catalog._private_s3_client", return_value=s3):
+                    with patch.dict("os.environ", {"OEM_S3_BUCKET": "private-oem"}):
+                        result = oem_catalog.create_diagram_upload_url(
+                            "vag-feed", "front-brake", "image/webp", "a" * 64, 2048
+                        )
+        self.assertEqual(result["object_key"], "vag-feed/front-brake.webp")
+        self.assertEqual(result["upload_url"], "https://private-bucket.example/upload")
+        self.assertEqual(s3.generate_presigned_url.call_args.kwargs["ExpiresIn"], 300)
+
+    def test_diagram_upload_url_rejects_unreviewed_source(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.return_value = {
+            "storage_allowed": False, "reviewed_at": None,
+            "terms_url": "https://example.com/terms", "license_reference": "Licence v1",
+        }
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with self.assertRaises(PermissionError):
+                    oem_catalog.create_diagram_upload_url(
+                        "vag-feed", "front-brake", "image/webp", "a" * 64, 2048
+                    )
+
     def test_diagram_asset_requires_source_scoped_object_key(self):
         with self.assertRaises(ValueError):
             oem_catalog._verify_private_diagram_asset(
