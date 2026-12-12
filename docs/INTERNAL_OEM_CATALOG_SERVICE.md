@@ -4,7 +4,7 @@ Status: architecture baseline for the AI Manager internal service. This is not a
 
 ## Product boundary
 
-The OEM catalogue is an internal domain service inside the AI Manager platform. It is not a separate customer-facing product during the first delivery phase. It exposes a versioned API to:
+The OEM catalogue is the shared automotive intelligence core of the platform. It is developed first as an internal service consumed by AI Manager, but its domain model and API boundary must support a standalone commercial Intelligent Catalogue product. It exposes a versioned API to:
 - AI Manager customer chat and parts-selection workflow;
 - platform administration and licensed-data ingestion;
 - future external commercial API consumers, after entitlement, metering, tenant isolation and legal review are implemented.
@@ -32,7 +32,7 @@ The backend already contains an initial independent OEM storage module at `backe
 
 The schema currently expects a separate `OEM_DATABASE_URL`, a private `OEM_VIN_HASH_KEY` (minimum 32 characters), and private S3-compatible diagram storage credentials. This is a foundation, not a populated global catalogue. The existing TradeSoft adapter remains a provider integration; it must not be represented as owned data or copied into permanent storage unless the relevant contract allows it.
 
-## Target architecture
+## Relationship to AI Manager\n\nThe catalogue is not a second copy of the AI Manager and AI Manager is not a second catalogue. Both use one canonical automotive intelligence domain and the same deterministic identity, fitment, OEM and diagram services. The catalogue product exposes those capabilities as data/search APIs. AI Manager adds customer dialogue, AI intent interpretation, shop-specific CRM adapters, pricing/stock, offers, order creation and human handoff. AI interpretation may select tools and explain results but cannot invent or override automotive facts. See `docs/AI_MANAGER_AND_INTELLIGENT_CATALOGUE_ARCHITECTURE.md` for the two-product platform boundary and data ownership model.\n\n## Target architecture
 
 - API: FastAPI module, versioned under `/api/oem/v1`.
 - Persistence: PostgreSQL OEM database, separate from analytics/finance data.
