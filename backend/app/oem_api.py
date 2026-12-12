@@ -63,7 +63,7 @@ class DiagramSearchRequest(BaseModel):
 
 
 @router.get("/health")
-async def catalogue_health(_: dict = Depends(require_catalog_admin)):
+async def catalogue_health(_: dict = Depends(require_catalog_access)):
     result = await asyncio.to_thread(oem_catalog.database_health)
     status_code = 200 if result.get("status") == "connected" else 503
     if status_code != 200:
@@ -78,7 +78,7 @@ async def catalogue_health(_: dict = Depends(require_catalog_admin)):
 
 
 @router.get("/summary")
-async def catalogue_summary(_: dict = Depends(require_catalog_admin)):
+async def catalogue_summary(_: dict = Depends(require_catalog_access)):
     health = await asyncio.to_thread(oem_catalog.database_health)
     if health.get("status") != "connected":
         raise HTTPException(status_code=503, detail="Independent OEM catalogue database is unavailable.")
@@ -86,7 +86,7 @@ async def catalogue_summary(_: dict = Depends(require_catalog_admin)):
 
 
 @router.get("/coverage")
-async def catalogue_coverage(_: dict = Depends(require_catalog_admin)):
+async def catalogue_coverage(_: dict = Depends(require_catalog_access)):
     health = await asyncio.to_thread(oem_catalog.database_health)
     if health.get("status") != "connected":
         raise HTTPException(status_code=503, detail="Independent OEM catalogue database is unavailable.")
@@ -96,7 +96,7 @@ async def catalogue_coverage(_: dict = Depends(require_catalog_admin)):
 @router.post("/vehicles/identify")
 async def identify_vehicle(
     payload: VehicleIdentifyRequest,
-    _: dict = Depends(require_catalog_admin),
+    _: dict = Depends(require_catalog_access),
 ):
     try:
         vehicle = await asyncio.to_thread(oem_catalog.identify_vehicle, payload.vin)
@@ -112,7 +112,7 @@ async def identify_vehicle(
 @router.post("/diagrams/search")
 async def search_diagrams(
     payload: DiagramSearchRequest,
-    _: dict = Depends(require_catalog_admin),
+    _: dict = Depends(require_catalog_access),
 ):
     try:
         positions = await asyncio.to_thread(
@@ -133,7 +133,7 @@ async def search_diagrams(
 @router.get("/parts/{oem_number}")
 async def lookup_oem_number(
     oem_number: str,
-    _: dict = Depends(require_catalog_admin),
+    _: dict = Depends(require_catalog_access),
 ):
     try:
         parts = await asyncio.to_thread(oem_catalog.search_oem_number, oem_number)
@@ -152,7 +152,7 @@ async def lookup_oem_number(
 @router.get("/diagrams/{diagram_id}/download-url")
 async def diagram_download(
     diagram_id: int,
-    _: dict = Depends(require_catalog_admin),
+    _: dict = Depends(require_catalog_access),
 ):
     try:
         url = await asyncio.to_thread(oem_catalog.diagram_download_url, diagram_id)
