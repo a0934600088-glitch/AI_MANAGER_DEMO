@@ -73,9 +73,9 @@ A separate internal OEM database is available under `/api/oem/v1`. It is indepen
 
 The internal API provides verified VIN identification, VIN-specific diagram listing, diagram callout positions, OEM number lookup and short-lived licensed diagram URLs. Source registration, source-rights review and VAG import are super-admin-only; the service key cannot perform write operations. A source must be explicitly reviewed for storage, commercial use and redistribution before its records are imported or returned by customer-facing search.
 
-The first VAG importer currently imports vehicle variants, hashed VIN mappings and OEM parts. It does not yet ingest diagram files or create diagram callouts. Do not populate the database with scraped or unlicensed TradeSoft catalogue content. The internal database remains empty until a permitted source feed and its licence scope have been reviewed.
+The VAG importer accepts vehicle variants, hashed VIN mappings, OEM parts, diagram manifests and callout coordinates. Diagram files must be uploaded separately to private S3-compatible storage under the approved source prefix; the importer verifies object existence, MIME type, size and SHA-256 metadata before accepting them. Callouts must reference an OEM part from the same brand and source. Do not populate the database with scraped or unlicensed TradeSoft catalogue content. The internal database remains empty until a permitted source feed and its licence scope have been reviewed.
 
-AI Manager checks the internal catalogue first when `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY` are configured. If no verified internal VIN record is found, the existing TradeSoft VIN decoder remains the fallback. The customer parts-selection workflow is not yet switched to internal diagrams.
+AI Manager checks the internal catalogue first when `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY` are configured. Verified VIN identity, diagram/group selection and OEM callout lookup can use the internal API. If the internal catalogue has no verified vehicle or diagram data, the existing TradeSoft path remains the fallback. No customer-facing deployment has been made from this development branch.
 
 ## Environment
 
