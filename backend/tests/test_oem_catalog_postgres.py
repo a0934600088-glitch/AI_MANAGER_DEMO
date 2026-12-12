@@ -135,6 +135,7 @@ class OemCataloguePostgresIntegrationTests(unittest.TestCase):
             columns = conn.execute("""
                 SELECT column_name FROM information_schema.columns
                 WHERE table_schema=%s AND table_name='oem_vin_configurations'
+                ORDER BY ordinal_position
             """, (self.schema,)).fetchall()
             self.assertEqual([row[0] for row in columns], ["id", "vin_sha256", "vehicle_variant_id", "source_id", "source_record_id", "verified_at", "created_at"])
 
