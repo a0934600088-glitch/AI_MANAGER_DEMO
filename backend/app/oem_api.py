@@ -107,6 +107,7 @@ class DiagramImportRecord(BaseModel):
     source_diagram_id: str = Field(min_length=1, max_length=160)
     variant_record_id: str = Field(min_length=1, max_length=160)
     node_code: str = Field(min_length=1, max_length=80)
+    node_title: str = Field(min_length=1, max_length=160)
     title: str = Field(min_length=1, max_length=240)
     language: str = Field(default="en", min_length=2, max_length=12)
     object_key: str = Field(min_length=3, max_length=500)
@@ -324,7 +325,7 @@ async def vehicle_diagrams(
         for diagram in diagrams:
             code = diagram["node_code"]
             group = groups.setdefault(code, {
-                "node_code": code, "diagrams": []
+                "node_code": code, "name": diagram.get("node_title") or code, "diagrams": []
             })
             group["diagrams"].append(diagram)
         return {
