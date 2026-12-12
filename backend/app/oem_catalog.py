@@ -523,6 +523,7 @@ def import_vag_brand_batch(
                     if any(existing[field] != value for field, value in expected.items()):
                         raise ValueError("Conflicting re-import for variant source record")
                     variant_id = existing["id"]
+                    rejected += 1
                 else:
                     inserted = conn.execute("""
                         INSERT INTO oem_vehicle_variants
