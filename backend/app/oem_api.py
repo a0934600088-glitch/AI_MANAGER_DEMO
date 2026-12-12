@@ -95,6 +95,26 @@ class PartImportRecord(BaseModel):
     description: str = Field(default="", max_length=500)
 
 
+class DiagramPositionImportRecord(BaseModel):
+    callout: str = Field(min_length=1, max_length=32)
+    oem_number: str = Field(min_length=1, max_length=64)
+    label: str = Field(default="", max_length=240)
+    x_percent: float | None = Field(default=None, ge=0, le=100)
+    y_percent: float | None = Field(default=None, ge=0, le=100)
+
+
+class DiagramImportRecord(BaseModel):
+    source_diagram_id: str = Field(min_length=1, max_length=160)
+    variant_record_id: str = Field(min_length=1, max_length=160)
+    node_code: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=240)
+    language: str = Field(default="en", min_length=2, max_length=12)
+    object_key: str = Field(min_length=3, max_length=500)
+    mime_type: str = Field(pattern=r"^(image/png|image/jpeg|image/webp)$")
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    positions: list[DiagramPositionImportRecord] = Field(min_length=1, max_length=300)
+
+
 class VagImportRequest(BaseModel):
     source_key: str = Field(min_length=2, max_length=80)
     brand_slug: str = Field(min_length=2, max_length=60, pattern=r"^[a-z0-9][a-z0-9-]+$")
@@ -103,6 +123,7 @@ class VagImportRequest(BaseModel):
     variants: list[VariantImportRecord] = Field(default_factory=list, max_length=500)
     vin_configurations: list[VinImportRecord] = Field(default_factory=list, max_length=5000)
     parts: list[PartImportRecord] = Field(default_factory=list, max_length=5000)
+    diagrams: list[DiagramImportRecord] = Field(default_factory=list, max_length=500)
 
     @model_validator(mode="after")
     def validate_batch_references(self):
@@ -118,7 +139,7 @@ class VagImportRequest(BaseModel):
             if item.variant_record_id not in set(variant_ids):
                 # Existing source records are permitted; the importer validates them in PostgreSQL.
                 continue
-        if not (self.variants or self.vin_configurations or self.parts):
+        if not (self.variants or self.vin_configurations or self.parts or self.diagrams):
             raise ValueError("Import batch cannot be empty")
         return self
 
@@ -216,6 +237,7 @@ async def import_vag_catalogue_batch(
             [item.model_dump() for item in payload.variants],
             [item.model_dump() for item in payload.vin_configurations],
             [item.model_dump() for item in payload.parts],
+            [item.model_dump() for item in payload.diagrams],
         )
         return result
     except LookupError as exc:
