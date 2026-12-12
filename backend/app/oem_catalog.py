@@ -490,6 +490,60 @@ def _private_s3_client():
     )
 
 
+
+def create_diagram_upload_url(
+    source_key: str, source_diagram_id: str, mime_type: str,
+    expected_sha256: str, content_length: int,
+) -> dict:
+    key = source_key.strip().lower()
+    diagram_id = source_diagram_id.strip()
+    extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+    if mime_type not in extensions:
+        raise ValueError("Unsupported diagram image format")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,159}", diagram_id) or ".." in diagram_id:
+        raise ValueError("Invalid source diagram identifier")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256):
+        raise ValueError("Diagram SHA-256 must contain 64 hexadecimal characters")
+    if content_length < 1 or content_length > 25 * 1024 * 1024:
+        raise ValueError("Diagram asset must be between 1 byte and 25 MB")
+    ensure_schema()
+    with _connect() as conn:
+        source = conn.execute("""
+            SELECT storage_allowed,reviewed_at,terms_url,license_reference
+            FROM oem_sources WHERE source_key=%s
+        """, (key,)).fetchone()
+    if not source:
+        raise LookupError("Catalogue source not found")
+    if not (source["storage_allowed"] and source["reviewed_at"]
+            and source["terms_url"] and source["license_reference"]):
+        raise PermissionError("Source is not approved for diagram storage")
+    object_key = f"{key}/{diagram_id}.{extensions[mime_type]}"
+    bucket = os.environ.get("OEM_S3_BUCKET", "").strip()
+    if not bucket:
+        raise RuntimeError("Private diagram object storage is not configured")
+    url = _private_s3_client().generate_presigned_url(
+        "put_object",
+        Params={
+            "Bucket": bucket,
+            "Key": object_key,
+            "ContentType": mime_type,
+            "ContentLength": content_length,
+            "Metadata": {"sha256": expected_sha256.lower()},
+        },
+        ExpiresIn=300,
+        HttpMethod="PUT",
+    )
+    return {
+        "object_key": object_key,
+        "upload_url": url,
+        "required_headers": {
+            "Content-Type": mime_type,
+            "x-amz-meta-sha256": expected_sha256.lower(),
+        },
+        "expires_in_seconds": 300,
+        "maximum_size_bytes": 25 * 1024 * 1024,
+    }
+
 def _verify_private_diagram_asset(source_key: str, object_key: str,
                                   mime_type: str, expected_sha256: str) -> None:
     if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
