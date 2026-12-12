@@ -151,6 +151,36 @@ class OemApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         importer.assert_called_once()
 
+    def test_vag_import_accepts_diagram_manifest_with_positions(self):
+        with patch("app.oem_api.oem_catalog.import_vag_brand_batch", return_value={
+            "job_id": 12, "status": "completed", "records_seen": 2,
+            "records_accepted": 2, "records_rejected": 0,
+            "manufacturer": {"slug": "volkswagen", "name": "Volkswagen"},
+        }) as importer:
+            response = self.client.post("/api/oem/v1/imports/vag", json={
+                "source_key": "approved-vag-feed",
+                "brand_slug": "volkswagen",
+                "brand_name": "Volkswagen",
+                "diagrams": [{
+                    "source_diagram_id": "brake-front-01",
+                    "variant_record_id": "golf-vii-ddya",
+                    "node_code": "43-10",
+                    "title": "Front brake",
+                    "object_key": "approved-vag-feed/brake-front.webp",
+                    "mime_type": "image/webp",
+                    "sha256": "a" * 64,
+                    "positions": [{
+                        "callout": "1",
+                        "oem_number": "5Q0615301",
+                        "label": "Brake disc",
+                        "x_percent": 42.5,
+                        "y_percent": 18.0,
+                    }],
+                }],
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(importer.call_args.args[-1][0]["source_diagram_id"], "brake-front-01")
+
     def test_vag_import_rejects_non_vag_brand(self):
         with patch("app.oem_api.oem_catalog.import_vag_brand_batch") as importer:
             response = self.client.post("/api/oem/v1/imports/vag", json={
