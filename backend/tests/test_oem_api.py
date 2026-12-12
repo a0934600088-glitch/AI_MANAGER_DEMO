@@ -178,6 +178,38 @@ class OemApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 401)
 
+    def test_vehicle_diagrams_are_grouped_by_real_node_code(self):
+        diagrams = [
+            {"id": 1, "node_code": "43-10", "title": "Front brake", "mime_type": "image/png"},
+            {"id": 2, "node_code": "43-10", "title": "Brake caliper", "mime_type": "image/png"},
+            {"id": 3, "node_code": "43-20", "title": "Rear brake", "mime_type": "image/png"},
+        ]
+        with patch("app.oem_api.oem_catalog.list_vehicle_diagrams", return_value=diagrams):
+            response = self.client.post(
+                "/api/oem/v1/vehicles/diagrams",
+                json={"vin": "VWVZZZAUZJP594600"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 3)
+        self.assertEqual(
+            [group["node_code"] for group in response.json()["groups"]],
+            ["43-10", "43-20"],
+        )
+
+    def test_diagram_positions_returns_exact_callouts(self):
+        positions = [
+            {"callout": "1", "oem_number": "5Q0615301", "x_percent": 42.5, "y_percent": 18.0}
+        ]
+        with patch("app.oem_api.oem_catalog.diagram_positions", return_value=positions):
+            response = self.client.get("/api/oem/v1/diagrams/21/positions")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["positions"][0]["callout"], "1")
+
+    def test_diagram_positions_returns_404_for_unlicensed_diagram(self):
+        with patch("app.oem_api.oem_catalog.diagram_positions", side_effect=LookupError("not found")):
+            response = self.client.get("/api/oem/v1/diagrams/21/positions")
+        self.assertEqual(response.status_code, 404)
+
     def test_oem_lookup_returns_empty_not_found_result(self):
         with patch("app.oem_api.oem_catalog.search_oem_number", return_value=[]):
             response = self.client.get("/api/oem/v1/parts/000000000")
