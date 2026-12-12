@@ -281,7 +281,7 @@ def identify_vehicle(vin: str) -> dict | None:
             JOIN oem_manufacturers m
               ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_sources s
-              ON s.id=vc.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
+              ON s.id=vc.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
             WHERE vc.vin_sha256=%s
             LIMIT 1
         """, (fingerprint,)).fetchone()
@@ -297,7 +297,7 @@ def search_oem_number(number: str) -> list[dict]:
             SELECT p.oem_number,p.description,m.name AS manufacturer,s.display_name AS source
             FROM oem_parts p
             JOIN oem_manufacturers m ON m.id=p.manufacturer_id
-            JOIN oem_sources s ON s.id=p.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
+            JOIN oem_sources s ON s.id=p.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
             WHERE p.normalized_number=%s AND p.verified
             ORDER BY m.name
         """, (normalized,)).fetchall()
@@ -316,14 +316,14 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
               p.callout,p.label,op.oem_number,op.description AS part_description,
               m.name AS manufacturer,vv.model,vv.generation
             FROM oem_vin_configurations vc
-            JOIN oem_sources vin_src ON vin_src.id=vc.source_id AND vin_src.storage_allowed AND vin_src.redistribution_allowed AND vin_src.commercial_use_allowed
+            JOIN oem_sources vin_src ON vin_src.id=vc.source_id AND vin_src.storage_allowed AND vin_src.redistribution_allowed AND vin_src.commercial_use_allowed AND src.reviewed_at IS NOT NULL AND vin_src.reviewed_at IS NOT NULL
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
             JOIN oem_manufacturers m ON m.id=vv.manufacturer_id
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
-            JOIN oem_sources part_src ON part_src.id=op.source_id AND part_src.storage_allowed AND part_src.redistribution_allowed AND part_src.commercial_use_allowed
-            JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed
+            JOIN oem_sources part_src ON part_src.id=op.source_id AND part_src.storage_allowed AND part_src.redistribution_allowed AND part_src.commercial_use_allowed AND src.reviewed_at IS NOT NULL AND part_src.reviewed_at IS NOT NULL
+            JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed AND src.reviewed_at IS NOT NULL
             WHERE vc.vin_sha256=%s
               AND (op.normalized_number=%s OR p.label ILIKE %s OR op.description ILIKE %s)
             ORDER BY d.node_code,p.callout
@@ -342,7 +342,7 @@ def diagram_download_url(diagram_id: int) -> str:
         row = conn.execute("""
             SELECT d.object_key, d.mime_type
             FROM oem_diagrams d
-            JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
+            JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
             WHERE d.id=%s AND d.verified
         """, (diagram_id,)).fetchone()
     if not row:
@@ -480,13 +480,15 @@ def import_vag_brand_batch(
 
     with _connect() as conn:
         source = conn.execute("""
-            SELECT id,storage_allowed,redistribution_allowed,commercial_use_allowed
+            SELECT id,storage_allowed,redistribution_allowed,commercial_use_allowed,
+                   reviewed_by,reviewed_at
             FROM oem_sources WHERE source_key=%s
         """, (key,)).fetchone()
     if not source:
         raise LookupError("Catalogue source not found")
     if not (source["storage_allowed"] and source["redistribution_allowed"]
-            and source["commercial_use_allowed"]):
+            and source["commercial_use_allowed"] and source["reviewed_by"]
+            and source["reviewed_at"]):
         raise PermissionError("Source is not approved for storage, commercial use and redistribution")
 
     with _connect() as conn:
@@ -658,13 +660,13 @@ def list_vehicle_diagrams(vin: str) -> list[dict]:
             FROM oem_vin_configurations vc
             JOIN oem_sources vin_src ON vin_src.id=vc.source_id
               AND vin_src.storage_allowed AND vin_src.redistribution_allowed
-              AND vin_src.commercial_use_allowed
+              AND vin_src.commercial_use_allowed AND src.reviewed_at IS NOT NULL AND vin_src.reviewed_at IS NOT NULL
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
             JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_sources s ON s.id=d.source_id
               AND s.storage_allowed AND s.redistribution_allowed
-              AND s.commercial_use_allowed
+              AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
             WHERE vc.vin_sha256=%s
             ORDER BY d.node_code,d.title
         """, (fingerprint,)).fetchall()
@@ -681,12 +683,12 @@ def diagram_positions(diagram_id: int) -> list[dict]:
             FROM oem_diagrams d
             JOIN oem_sources diagram_src ON diagram_src.id=d.source_id
               AND diagram_src.storage_allowed AND diagram_src.redistribution_allowed
-              AND diagram_src.commercial_use_allowed
+              AND diagram_src.commercial_use_allowed AND diagram_src.reviewed_at IS NOT NULL AND src.reviewed_at IS NOT NULL
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
             JOIN oem_sources part_src ON part_src.id=op.source_id
               AND part_src.storage_allowed AND part_src.redistribution_allowed
-              AND part_src.commercial_use_allowed
+              AND part_src.commercial_use_allowed AND src.reviewed_at IS NOT NULL AND part_src.reviewed_at IS NOT NULL
             JOIN oem_manufacturers m ON m.id=op.manufacturer_id AND m.active
             JOIN oem_sources s ON s.id=d.source_id
             WHERE d.id=%s AND d.verified
@@ -699,7 +701,7 @@ def diagram_positions(diagram_id: int) -> list[dict]:
                 SELECT 1 FROM oem_diagrams d
                 JOIN oem_sources s ON s.id=d.source_id
                   AND s.storage_allowed AND s.redistribution_allowed
-                  AND s.commercial_use_allowed
+                  AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
                 WHERE d.id=%s AND d.verified
             """, (diagram_id,)).fetchone()
         if not exists:
