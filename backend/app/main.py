@@ -799,6 +799,11 @@ def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any
         "generation": record.get("generation") or "",
         "year_from": record.get("year_from"),
         "year_to": record.get("year_to"),
+        "model_year": (
+            f"{record.get('year_from')}–{record.get('year_to')}"
+            if record.get("year_from") and record.get("year_to")
+            else record.get("year_from") or record.get("year_to")
+        ),
         "engineCode": engine_code,
         "engineInfo": engine_description,
         "transmissionCode": transmission_code,
