@@ -24,6 +24,24 @@ class OemCatalogValidationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 oem_catalog.vin_fingerprint("VWVZZZAUZJP594600")
 
+    def test_source_cannot_be_reviewed_without_license_metadata(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        result = MagicMock()
+        result.fetchone.return_value = {
+            "id": 3, "terms_url": None, "license_reference": None
+        }
+        connection.execute.return_value = result
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with self.assertRaises(ValueError):
+                    oem_catalog.review_source(
+                        "legacy-source", "admin", True, True, True
+                    )
+        self.assertEqual(connection.execute.call_count, 1)
+
     def test_import_rejects_source_without_human_permission_review(self):
         from unittest.mock import MagicMock
 
