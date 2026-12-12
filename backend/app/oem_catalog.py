@@ -220,7 +220,7 @@ def summary() -> dict:
               (SELECT COUNT(*) FROM oem_diagrams WHERE verified) AS factory_diagrams,
               (SELECT COUNT(*) FROM oem_diagram_positions p
                  JOIN oem_diagrams d ON d.id=p.diagram_id AND d.verified
-                 JOIN oem_parts op ON op.id=p.part_id AND op.verified) AS diagram_positions,
+                 JOIN oem_parts op ON op.id=p.part_id AND op.verified AND op.manufacturer_id=vv.manufacturer_id) AS diagram_positions,
               (SELECT COUNT(*) FROM oem_sources WHERE storage_allowed AND redistribution_allowed AND commercial_use_allowed AND reviewed_at IS NOT NULL) AS approved_sources,
               (SELECT COUNT(*) FROM oem_import_jobs WHERE status IN ('queued','running')) AS active_imports
         """).fetchone()
@@ -278,6 +278,9 @@ def identify_vehicle(vin: str) -> dict | None:
             FROM oem_vin_configurations vc
             JOIN oem_vehicle_variants vv
               ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_manufacturers m
               ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_sources s
@@ -318,10 +321,18 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
             FROM oem_vin_configurations vc
             JOIN oem_sources vin_src ON vin_src.id=vc.source_id AND vin_src.storage_allowed AND vin_src.redistribution_allowed AND vin_src.commercial_use_allowed AND vin_src.reviewed_at IS NOT NULL
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_manufacturers m ON m.id=vv.manufacturer_id
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
+            JOIN oem_vehicle_variants vv ON vv.id=d.vehicle_variant_id
+              AND vv.manufacturer_id=op.manufacturer_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_sources part_src ON part_src.id=op.source_id AND part_src.storage_allowed AND part_src.redistribution_allowed AND part_src.commercial_use_allowed AND part_src.reviewed_at IS NOT NULL
             JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed AND src.reviewed_at IS NOT NULL
             WHERE vc.vin_sha256=%s
@@ -342,6 +353,10 @@ def diagram_download_url(diagram_id: int) -> str:
         row = conn.execute("""
             SELECT d.object_key, d.mime_type
             FROM oem_diagrams d
+            JOIN oem_vehicle_variants vv ON vv.id=d.vehicle_variant_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed AND s.reviewed_at IS NOT NULL
             WHERE d.id=%s AND d.verified
         """, (diagram_id,)).fetchone()
