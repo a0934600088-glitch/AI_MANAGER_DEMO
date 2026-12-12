@@ -367,3 +367,265 @@ def diagram_download_url(diagram_id: int) -> str:
 def diagram_storage_configured() -> bool:
     required = ("OEM_S3_ENDPOINT_URL","OEM_S3_BUCKET","OEM_S3_ACCESS_KEY_ID","OEM_S3_SECRET_ACCESS_KEY")
     return all(os.getenv(key, "").strip() for key in required)
+
+
+def register_source(
+    source_key: str, display_name: str, terms_url: str,
+    license_reference: str, notes: str = "",
+) -> dict:
+    """Register a source as unapproved; registration never grants data rights."""
+    key = source_key.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,79}", key):
+        raise ValueError("Invalid source key")
+    if not display_name.strip() or not terms_url.strip() or not license_reference.strip():
+        raise ValueError("Source name, terms URL and license reference are required")
+    ensure_schema()
+    with _connect() as conn:
+        row = conn.execute("""
+            INSERT INTO oem_sources
+              (source_key,display_name,terms_url,license_reference,notes)
+            VALUES (%s,%s,%s,%s,%s)
+            ON CONFLICT(source_key) DO NOTHING
+            RETURNING id,source_key,display_name,storage_allowed,
+                      redistribution_allowed,commercial_use_allowed,
+                      reviewed_by,reviewed_at
+        """, (key, display_name.strip(), terms_url.strip(),
+              license_reference.strip(), notes.strip()[:2000])).fetchone()
+        if row:
+            return dict(row)
+        existing = conn.execute("""
+            SELECT id,source_key,display_name,storage_allowed,
+                   redistribution_allowed,commercial_use_allowed,
+                   reviewed_by,reviewed_at
+            FROM oem_sources WHERE source_key=%s
+        """, (key,)).fetchone()
+        if not existing:
+            raise RuntimeError("Source registration did not persist")
+        if (existing["display_name"] != display_name.strip()):
+            raise ValueError("Source key already exists with a different display name")
+        return dict(existing)
+
+
+def review_source(
+    source_key: str, reviewed_by: str, storage_allowed: bool,
+    redistribution_allowed: bool, commercial_use_allowed: bool,
+) -> dict:
+    """Apply explicit human-reviewed rights; never infer permissions from a URL."""
+    key = source_key.strip().lower()
+    reviewer = reviewed_by.strip()
+    if not reviewer:
+        raise ValueError("Reviewer identity is required")
+    if redistribution_allowed and not storage_allowed:
+        raise ValueError("Redistribution permission requires storage permission")
+    ensure_schema()
+    with _connect() as conn:
+        row = conn.execute("""
+            UPDATE oem_sources
+            SET storage_allowed=%s, redistribution_allowed=%s,
+                commercial_use_allowed=%s, reviewed_by=%s, reviewed_at=NOW()
+            WHERE source_key=%s
+            RETURNING id,source_key,display_name,storage_allowed,
+                      redistribution_allowed,commercial_use_allowed,
+                      reviewed_by,reviewed_at
+        """, (storage_allowed, redistribution_allowed,
+              commercial_use_allowed, reviewer, key)).fetchone()
+    if not row:
+        raise LookupError("Catalogue source not found")
+    return dict(row)
+
+
+def import_vag_brand_batch(
+    source_key: str, brand_slug: str, brand_name: str, category: str,
+    variants: list[dict], vin_configurations: list[dict],
+    parts: list[dict],
+) -> dict:
+    """Import a bounded, provenance-bound VAG brand batch transactionally.
+
+    VINs are fingerprinted immediately and never written in plaintext. Records
+    are accepted only from a source explicitly reviewed for storage, commercial
+    use and redistribution. Existing source-record IDs are immutable: conflicting
+    re-imports fail instead of silently overwriting catalogue identity.
+    """
+    key = source_key.strip().lower()
+    slug = brand_slug.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", slug):
+        raise ValueError("Invalid manufacturer slug")
+    if category not in {"passenger", "commercial", "special"}:
+        raise ValueError("Invalid manufacturer category")
+    if not brand_name.strip():
+        raise ValueError("Manufacturer name is required")
+    if len(variants) > 500 or len(vin_configurations) > 5000 or len(parts) > 5000:
+        raise ValueError("Import batch exceeds the maximum record limit")
+    if not variants and not vin_configurations and not parts:
+        raise ValueError("Import batch is empty")
+
+    fingerprints = []
+    for item in vin_configurations:
+        fingerprints.append(vin_fingerprint(item["vin"]))
+    ensure_schema()
+
+    with _connect() as conn:
+        source = conn.execute("""
+            SELECT id,storage_allowed,redistribution_allowed,commercial_use_allowed
+            FROM oem_sources WHERE source_key=%s
+        """, (key,)).fetchone()
+    if not source:
+        raise LookupError("Catalogue source not found")
+    if not (source["storage_allowed"] and source["redistribution_allowed"]
+            and source["commercial_use_allowed"]):
+        raise PermissionError("Source is not approved for storage, commercial use and redistribution")
+
+    with _connect() as conn:
+        job = conn.execute("""
+            INSERT INTO oem_import_jobs(source_id,status,started_at)
+            VALUES (%s,'running',NOW()) RETURNING id
+        """, (source["id"],)).fetchone()
+    job_id = job["id"]
+    seen = len(variants) + len(vin_configurations) + len(parts)
+    accepted = 0
+    rejected = 0
+    try:
+        with _connect() as conn:
+            manufacturer = conn.execute("""
+                INSERT INTO oem_manufacturers(slug,name,category)
+                VALUES (%s,%s,%s)
+                ON CONFLICT(slug) DO UPDATE SET
+                  name=EXCLUDED.name, category=EXCLUDED.category, active=TRUE
+                RETURNING id
+            """, (slug, brand_name.strip(), category)).fetchone()
+            manufacturer_id = manufacturer["id"]
+            variant_ids: dict[str, int] = {}
+
+            for item in variants:
+                record_id = item["record_id"].strip()
+                if record_id in variant_ids:
+                    raise ValueError("Duplicate variant record_id in import batch")
+                values = (
+                    manufacturer_id, item["model"].strip(), item.get("generation", "").strip(),
+                    item.get("year_from"), item.get("year_to"),
+                    item.get("engine_code", "").strip(), item.get("engine_description", "").strip(),
+                    item.get("transmission_code", "").strip(), item.get("market", "").strip(),
+                    source["id"], record_id,
+                )
+                existing = conn.execute("""
+                    SELECT id,model,generation,year_from,year_to,engine_code,
+                           engine_description,transmission_code,market
+                    FROM oem_vehicle_variants
+                    WHERE manufacturer_id=%s AND source_id=%s AND source_record_id=%s
+                """, (manufacturer_id, source["id"], record_id)).fetchone()
+                expected = {
+                    "model": values[1], "generation": values[2], "year_from": values[3],
+                    "year_to": values[4], "engine_code": values[5],
+                    "engine_description": values[6], "transmission_code": values[7],
+                    "market": values[8],
+                }
+                if existing:
+                    if any(existing[field] != value for field, value in expected.items()):
+                        raise ValueError("Conflicting re-import for variant source record")
+                    variant_id = existing["id"]
+                else:
+                    inserted = conn.execute("""
+                        INSERT INTO oem_vehicle_variants
+                          (manufacturer_id,model,generation,year_from,year_to,
+                           engine_code,engine_description,transmission_code,market,
+                           source_id,source_record_id,verified)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE)
+                        RETURNING id
+                    """, values).fetchone()
+                    variant_id = inserted["id"]
+                    accepted += 1
+                variant_ids[record_id] = variant_id
+
+            for item, fingerprint in zip(vin_configurations, fingerprints):
+                variant_id = variant_ids.get(item["variant_record_id"])
+                if variant_id is None:
+                    found = conn.execute("""
+                        SELECT id FROM oem_vehicle_variants
+                        WHERE manufacturer_id=%s AND source_id=%s AND source_record_id=%s
+                          AND verified
+                    """, (manufacturer_id, source["id"], item["variant_record_id"])).fetchone()
+                    variant_id = found["id"] if found else None
+                if variant_id is None:
+                    raise ValueError("VIN configuration references an unknown variant record")
+                inserted = conn.execute("""
+                    INSERT INTO oem_vin_configurations
+                      (vin_sha256,vehicle_variant_id,source_id,source_record_id,verified_at)
+                    VALUES (%s,%s,%s,%s,NOW())
+                    ON CONFLICT(vin_sha256) DO NOTHING
+                    RETURNING id
+                """, (fingerprint, variant_id, source["id"], item["record_id"].strip())).fetchone()
+                if inserted:
+                    accepted += 1
+                else:
+                    existing = conn.execute("""
+                        SELECT vehicle_variant_id,source_id
+                        FROM oem_vin_configurations WHERE vin_sha256=%s
+                    """, (fingerprint,)).fetchone()
+                    if (existing["vehicle_variant_id"] != variant_id
+                            or existing["source_id"] != source["id"]):
+                        raise ValueError("VIN already maps to a different catalogue identity")
+                    rejected += 1
+
+            for item in parts:
+                number = item["oem_number"].strip().upper()
+                normalized = "".join(ch for ch in number if ch.isalnum())
+                if not normalized or len(normalized) > 64:
+                    raise ValueError("Invalid OEM number in import batch")
+                record_id = item["record_id"].strip()
+                inserted = conn.execute("""
+                    INSERT INTO oem_parts
+                      (manufacturer_id,oem_number,normalized_number,description,
+                       source_id,source_record_id,verified)
+                    VALUES (%s,%s,%s,%s,%s,%s,TRUE)
+                    ON CONFLICT(manufacturer_id,normalized_number,source_id) DO NOTHING
+                    RETURNING id
+                """, (manufacturer_id, number, normalized,
+                      item.get("description", "").strip()[:500],
+                      source["id"], record_id)).fetchone()
+                if inserted:
+                    accepted += 1
+                else:
+                    existing = conn.execute("""
+                        SELECT oem_number,description,source_record_id
+                        FROM oem_parts
+                        WHERE manufacturer_id=%s AND normalized_number=%s AND source_id=%s
+                    """, (manufacturer_id, normalized, source["id"])).fetchone()
+                    if (existing["oem_number"] != number
+                            or existing["description"] != item.get("description", "").strip()[:500]):
+                        raise ValueError("Conflicting re-import for OEM part number")
+                    rejected += 1
+
+            conn.execute("""
+                UPDATE oem_import_jobs
+                SET status='completed',records_seen=%s,records_accepted=%s,
+                    records_rejected=%s,finished_at=NOW()
+                WHERE id=%s
+            """, (seen, accepted, rejected, job_id))
+        return {
+            "job_id": job_id, "status": "completed", "records_seen": seen,
+            "records_accepted": accepted, "records_rejected": rejected,
+            "manufacturer": {"slug": slug, "name": brand_name.strip()},
+        }
+    except Exception as exc:
+        with _connect() as conn:
+            conn.execute("""
+                UPDATE oem_import_jobs
+                SET status='failed',records_seen=%s,records_accepted=%s,
+                    records_rejected=%s,error_code=%s,finished_at=NOW()
+                WHERE id=%s
+            """, (seen, accepted, max(rejected, seen - accepted),
+                  type(exc).__name__[:80], job_id))
+        raise
+
+
+def import_job_status(job_id: int) -> dict | None:
+    ensure_schema()
+    with _connect() as conn:
+        row = conn.execute("""
+            SELECT j.id,j.status,j.records_seen,j.records_accepted,
+                   j.records_rejected,j.error_code,j.started_at,j.finished_at,
+                   s.source_key,s.display_name AS source
+            FROM oem_import_jobs j JOIN oem_sources s ON s.id=j.source_id
+            WHERE j.id=%s
+        """, (job_id,)).fetchone()
+    return dict(row) if row else None
