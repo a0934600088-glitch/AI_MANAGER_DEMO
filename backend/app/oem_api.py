@@ -302,7 +302,7 @@ async def vehicle_diagrams(
         for diagram in diagrams:
             code = diagram["node_code"]
             group = groups.setdefault(code, {
-                "node_code": code, "title": diagram["title"], "diagrams": []
+                "node_code": code, "diagrams": []
             })
             group["diagrams"].append(diagram)
         return {
