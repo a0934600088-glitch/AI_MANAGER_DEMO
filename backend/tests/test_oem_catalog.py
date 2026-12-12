@@ -86,7 +86,7 @@ class OemCatalogValidationTests(unittest.TestCase):
                         result = oem_catalog.create_diagram_upload_url(
                             "vag-feed", "front-brake", "image/webp", "a" * 64, 2048
                         )
-        self.assertEqual(result["object_key"], "vag-feed/front-brake.webp")
+        self.assertEqual(result["object_key"], "vag-feed/front-brake-" + "a" * 12 + ".webp")
         self.assertEqual(result["upload_url"], "https://private-bucket.example/upload")
         self.assertEqual(s3.generate_presigned_url.call_args.kwargs["ExpiresIn"], 300)
 
