@@ -558,6 +558,11 @@ def import_vag_brand_batch(
     accepted = 0
     rejected = 0
     try:
+        # Validate remote object metadata before opening the data transaction.
+        for diagram in diagrams:
+            _verify_private_diagram_asset(
+                key, diagram["object_key"], diagram["mime_type"], diagram["sha256"]
+            )
         with _connect() as conn:
             manufacturer = conn.execute("""
                 INSERT INTO oem_manufacturers(slug,name,category)
@@ -688,9 +693,6 @@ def import_vag_brand_batch(
                     variant_id = found["id"] if found else None
                 if variant_id is None:
                     raise ValueError("Diagram references an unknown vehicle variant")
-                _verify_private_diagram_asset(
-                    key, diagram["object_key"], diagram["mime_type"], diagram["sha256"]
-                )
                 values = (
                     variant_id, source["id"], node_code, title,
                     diagram.get("language", "en"), diagram["object_key"],
