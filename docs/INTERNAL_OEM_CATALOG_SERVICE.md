@@ -43,7 +43,7 @@ The branch now mounts a first read-only versioned API at `/api/oem/v1`:
 - `GET /parts/{oem_number}` (verified OEM records);
 - `GET /diagrams/{diagram_id}/download-url` (short-lived signed URL).
 
-This first slice is deliberately restricted to authenticated `super_admin` sessions. It is not yet a machine-to-machine API for AI Manager, not a tenant API, and not ready for external customers. All customer-facing lookup and diagram-asset queries require explicit storage, commercial-use and redistribution permissions on the source. If the independent OEM database or object storage is unavailable, the API fails closed.
+This first slice accepts either a private backend service key (`OEM_SERVICE_API_KEY`, minimum 32 characters, sent as `X-OEM-Service-Key`) or an authenticated `super_admin` session. This enables a controlled server-to-server integration path for AI Manager once the same secret is configured on the backend. It is not a tenant API and is not ready for external customers. All customer-facing lookup and diagram-asset queries require explicit storage, commercial-use and redistribution permissions on the source. If the independent OEM database or object storage is unavailable, the API fails closed.
 
 Automated API tests cover matched/not-found VIN results, malformed VIN rejection, empty OEM lookup, missing authentication and non-admin rejection. GitHub Actions must pass before this branch is treated as test-ready. No data has been imported and no production/test deployment has been triggered by these commits.
 
