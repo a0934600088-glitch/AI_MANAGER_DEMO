@@ -406,15 +406,17 @@ def register_source(
         if row:
             return dict(row)
         existing = conn.execute("""
-            SELECT id,source_key,display_name,storage_allowed,
-                   redistribution_allowed,commercial_use_allowed,
+            SELECT id,source_key,display_name,terms_url,license_reference,
+                   storage_allowed,redistribution_allowed,commercial_use_allowed,
                    reviewed_by,reviewed_at
             FROM oem_sources WHERE source_key=%s
         """, (key,)).fetchone()
         if not existing:
             raise RuntimeError("Source registration did not persist")
-        if (existing["display_name"] != display_name.strip()):
-            raise ValueError("Source key already exists with a different display name")
+        if (existing["display_name"] != display_name.strip()
+                or existing["terms_url"] != terms_url.strip()
+                or existing["license_reference"] != license_reference.strip()):
+            raise ValueError("Source key already exists with different source or license metadata")
         return dict(existing)
 
 
