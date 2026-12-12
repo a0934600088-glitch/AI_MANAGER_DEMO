@@ -36,16 +36,23 @@ The schema currently expects a separate `OEM_DATABASE_URL`, a private `OEM_VIN_H
 
 The catalogue is not a second copy of the AI Manager and AI Manager is not a second catalogue. Both use one canonical automotive intelligence domain and the same deterministic identity, fitment, OEM and diagram services. The catalogue product exposes those capabilities as data/search APIs. AI Manager adds customer dialogue, AI intent interpretation, shop-specific CRM adapters, pricing/stock, offers, order creation and human handoff. AI interpretation may select tools and explain results but cannot invent or override automotive facts. See `docs/AI_MANAGER_AND_INTELLIGENT_CATALOGUE_ARCHITECTURE.md` for the two-product platform boundary and data ownership model.\n\n## Implemented API slice on the current development branch
 
-The branch now mounts a first read-only versioned API at `/api/oem/v1`:
+The development branch now contains the following versioned API at `/api/oem/v1`:
 - `GET /health`, `GET /summary`, `GET /coverage`;
-- `POST /vehicles/identify` (VIN only; verified vehicle + commercially redistributable source);
-- `POST /diagrams/search` (VIN + requested part text; verified diagram positions);
-- `GET /parts/{oem_number}` (verified OEM records);
-- `GET /diagrams/{diagram_id}/download-url` (short-lived signed URL).
+- `POST /vehicles/identify` (verified VIN-to-vehicle identity);
+- `POST /vehicles/diagrams` (VIN-specific diagram nodes and diagrams);
+- `POST /diagrams/search` (VIN + requested part text + verified callout positions);
+- `GET /diagrams/{diagram_id}/positions` (verified callout coordinates and OEM records);
+- `GET /parts/{oem_number}` and `GET /diagrams/{diagram_id}/download-url`;
+- admin-only `GET/POST /sources`, `PUT /sources/{source_key}/review`;
+- admin-only `POST /imports/vag` and `GET /imports/{job_id}`.
 
-This first slice accepts either a private backend service key (`OEM_SERVICE_API_KEY`, minimum 32 characters, sent as `X-OEM-Service-Key`) or an authenticated `super_admin` session. This enables a controlled server-to-server integration path for AI Manager once the same secret is configured on the backend. It is not a tenant API and is not ready for external customers. All customer-facing lookup and diagram-asset queries require explicit storage, commercial-use and redistribution permissions on the source. If the independent OEM database or object storage is unavailable, the API fails closed.
+The private read API accepts either a backend service key (`OEM_SERVICE_API_KEY`, minimum 32 characters, sent as `X-OEM-Service-Key`) or a `super_admin` session. Write operations (source registration, permission review and imports) require a `super_admin` session; a service key cannot approve sources or import data.
 
-Automated API tests cover matched/not-found VIN results, malformed VIN rejection, empty OEM lookup, missing authentication and non-admin rejection. GitHub Actions must pass before this branch is treated as test-ready. No data has been imported and no production/test deployment has been triggered by these commits.
+A source is registered with all permissions false. An administrator must explicitly record the licence reference, terms URL and reviewer, then approve storage, commercial use and redistribution. All read queries and imports require a completed human review. The VAG importer accepts Volkswagen Group brands only, hashes VINs immediately, keeps raw VINs out of PostgreSQL, imports variants/VIN mappings/OEM parts transactionally, and rejects conflicting re-imports. Diagram binary ingestion into private object storage is a separate remaining task; the importer does not fabricate diagrams or coordinates.
+
+AI Manager's VIN decode path can call the same versioned API using `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY`. A confirmed internal match is returned first; a not-found or unavailable internal catalogue falls back to the existing TradeSoft provider. Existing TradeSoft behaviour remains intact when internal service configuration is absent.
+
+Automated tests cover API auth, source registration, VAG brand validation, VIN normalization, diagram endpoints and the private AI Manager client. GitHub Actions must pass before the branch is test-ready. No source dataset has been imported and no production/test deployment has been triggered.
 
 ## Target architecture
 
