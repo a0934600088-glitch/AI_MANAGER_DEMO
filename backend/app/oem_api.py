@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app import auth, oem_catalog
 
@@ -29,10 +29,25 @@ async def require_catalog_admin(
 class VehicleIdentifyRequest(BaseModel):
     vin: str = Field(min_length=17, max_length=17, pattern=r"^[A-HJ-NPR-Z0-9]{17}$")
 
+    @field_validator("vin", mode="before")
+    @classmethod
+    def normalize_vin(cls, value: str) -> str:
+        return value.strip().upper() if isinstance(value, str) else value
+
 
 class DiagramSearchRequest(BaseModel):
     vin: str = Field(min_length=17, max_length=17, pattern=r"^[A-HJ-NPR-Z0-9]{17}$")
     query: str = Field(min_length=1, max_length=160)
+
+    @field_validator("vin", mode="before")
+    @classmethod
+    def normalize_vin(cls, value: str) -> str:
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
 
 @router.get("/health")
