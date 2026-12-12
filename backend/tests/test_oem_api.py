@@ -55,6 +55,22 @@ class OemApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         lookup.assert_not_called()
 
+    def test_catalogue_api_rejects_missing_authentication(self):
+        self.app.dependency_overrides.clear()
+        response = self.client.get("/api/oem/v1/health")
+        self.assertEqual(response.status_code, 401)
+
+    def test_catalogue_api_rejects_non_admin_user(self):
+        self.app.dependency_overrides.clear()
+        with patch("app.oem_api.auth.authenticate", return_value={
+            "id": 7, "role": "manager", "tenant_id": 3
+        }):
+            response = self.client.get(
+                "/api/oem/v1/health",
+                headers={"Authorization": "Bearer test-session"},
+            )
+        self.assertEqual(response.status_code, 403)
+
     def test_oem_lookup_returns_empty_not_found_result(self):
         with patch("app.oem_api.oem_catalog.search_oem_number", return_value=[]):
             response = self.client.get("/api/oem/v1/parts/000000000")
