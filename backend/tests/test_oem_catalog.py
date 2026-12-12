@@ -24,6 +24,28 @@ class OemCatalogValidationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 oem_catalog.vin_fingerprint("VWVZZZAUZJP594600")
 
+    def test_import_rejects_source_without_human_permission_review(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.return_value = {
+            "id": 9,
+            "storage_allowed": False,
+            "redistribution_allowed": False,
+            "commercial_use_allowed": False,
+            "reviewed_by": None,
+            "reviewed_at": None,
+        }
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with self.assertRaises(PermissionError):
+                    oem_catalog.import_vag_brand_batch(
+                        "unreviewed-feed", "volkswagen", "Volkswagen", "passenger",
+                        [{"record_id": "v1", "model": "Golf"}], [], [],
+                    )
+        self.assertEqual(connection.execute.call_count, 1)
+
     def test_storage_requires_all_private_bucket_credentials(self):
         with patch.dict("os.environ", {
             "OEM_S3_ENDPOINT_URL": "https://s3.example.invalid",
