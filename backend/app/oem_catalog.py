@@ -644,3 +644,83 @@ def import_job_status(job_id: int) -> dict | None:
             WHERE j.id=%s
         """, (job_id,)).fetchone()
     return dict(row) if row else None
+
+
+def list_vehicle_diagrams(vin: str) -> list[dict]:
+    """List only verified, licensed diagrams attached to the exact VIN variant."""
+    fingerprint = vin_fingerprint(vin)
+    ensure_schema()
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT d.id,d.node_code,d.title,d.language,d.mime_type,d.sha256,
+                   m.name AS manufacturer,vv.model,vv.generation,
+                   s.display_name AS source,s.license_reference
+            FROM oem_vin_configurations vc
+            JOIN oem_sources vin_src ON vin_src.id=vc.source_id
+              AND vin_src.storage_allowed AND vin_src.redistribution_allowed
+              AND vin_src.commercial_use_allowed
+            JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
+            JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
+            JOIN oem_sources s ON s.id=d.source_id
+              AND s.storage_allowed AND s.redistribution_allowed
+              AND s.commercial_use_allowed
+            ORDER BY d.node_code,d.title
+        """).fetchall()
+    # Restrict rows to the fingerprint in SQL, keeping VIN values out of the result.
+    # (The predicate is deliberately separate from the SELECT projection.)
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT d.id,d.node_code,d.title,d.language,d.mime_type,d.sha256,
+                   m.name AS manufacturer,vv.model,vv.generation,
+                   s.display_name AS source,s.license_reference
+            FROM oem_vin_configurations vc
+            JOIN oem_sources vin_src ON vin_src.id=vc.source_id
+              AND vin_src.storage_allowed AND vin_src.redistribution_allowed
+              AND vin_src.commercial_use_allowed
+            JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
+            JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
+            JOIN oem_sources s ON s.id=d.source_id
+              AND s.storage_allowed AND s.redistribution_allowed
+              AND s.commercial_use_allowed
+            WHERE vc.vin_sha256=%s
+            ORDER BY d.node_code,d.title
+        """, (fingerprint,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def diagram_positions(diagram_id: int) -> list[dict]:
+    ensure_schema()
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT p.callout,p.label,p.x_percent,p.y_percent,
+                   op.oem_number,op.description AS part_description,
+                   m.name AS manufacturer,s.display_name AS source
+            FROM oem_diagrams d
+            JOIN oem_sources diagram_src ON diagram_src.id=d.source_id
+              AND diagram_src.storage_allowed AND diagram_src.redistribution_allowed
+              AND diagram_src.commercial_use_allowed
+            JOIN oem_diagram_positions p ON p.diagram_id=d.id
+            JOIN oem_parts op ON op.id=p.part_id AND op.verified
+            JOIN oem_sources part_src ON part_src.id=op.source_id
+              AND part_src.storage_allowed AND part_src.redistribution_allowed
+              AND part_src.commercial_use_allowed
+            JOIN oem_manufacturers m ON m.id=op.manufacturer_id AND m.active
+            JOIN oem_sources s ON s.id=d.source_id
+            WHERE d.id=%s AND d.verified
+            ORDER BY p.callout
+        """, (diagram_id,)).fetchall()
+    if not rows:
+        # Distinguish an unavailable/unauthorized diagram from a valid empty scheme.
+        with _connect() as conn:
+            exists = conn.execute("""
+                SELECT 1 FROM oem_diagrams d
+                JOIN oem_sources s ON s.id=d.source_id
+                  AND s.storage_allowed AND s.redistribution_allowed
+                  AND s.commercial_use_allowed
+                WHERE d.id=%s AND d.verified
+            """, (diagram_id,)).fetchone()
+        if not exists:
+            raise LookupError("Verified and licensed diagram not found")
+    return [dict(row) for row in rows]
