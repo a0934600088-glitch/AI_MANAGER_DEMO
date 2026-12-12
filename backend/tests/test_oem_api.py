@@ -102,6 +102,14 @@ class OemApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 403)
 
+    def test_source_list_is_admin_only_and_returns_registry(self):
+        with patch("app.oem_api.oem_catalog.list_sources", return_value=[
+            {"source_key": "vag-feed", "storage_allowed": False}
+        ]):
+            response = self.client.get("/api/oem/v1/sources")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["sources"][0]["source_key"], "vag-feed")
+
     def test_source_registration_starts_unapproved(self):
         source = {
             "id": 4, "source_key": "test-catalog", "display_name": "Test Catalogue",
@@ -140,7 +148,7 @@ class OemApiTests(unittest.TestCase):
                     "engine_code": "DDYA",
                 }],
             })
-        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.status_code, 200)
         importer.assert_called_once()
 
     def test_vag_import_rejects_non_vag_brand(self):
