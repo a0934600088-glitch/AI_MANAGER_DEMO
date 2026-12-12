@@ -369,6 +369,18 @@ def diagram_storage_configured() -> bool:
     return all(os.getenv(key, "").strip() for key in required)
 
 
+
+def list_sources() -> list[dict]:
+    ensure_schema()
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT id,source_key,display_name,terms_url,license_reference,
+                   storage_allowed,redistribution_allowed,commercial_use_allowed,
+                   reviewed_by,reviewed_at,notes
+            FROM oem_sources ORDER BY display_name
+        """).fetchall()
+    return [dict(row) for row in rows]
+
 def register_source(
     source_key: str, display_name: str, terms_url: str,
     license_reference: str, notes: str = "",
