@@ -1,7 +1,8 @@
-"""Versioned read-only API for the shared automotive intelligence catalogue.
+"""Versioned private API for the shared automotive intelligence catalogue.
 
-This first API slice accepts a private backend service key or a super-admin session.
-It is not an externally sellable API and does not yet accept third-party tenant keys.
+Read/search calls accept a private backend service key or a super-admin session.
+Source governance and ingestion calls require a super-admin session. This is not
+an externally sellable API and does not yet accept third-party tenant keys.
 """
 from __future__ import annotations
 
