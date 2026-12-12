@@ -24,6 +24,76 @@ class OemCatalogValidationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 oem_catalog.vin_fingerprint("VWVZZZAUZJP594600")
 
+    def test_source_cannot_be_reviewed_without_license_metadata(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        result = MagicMock()
+        result.fetchone.return_value = {
+            "id": 3, "terms_url": None, "license_reference": None
+        }
+        connection.execute.return_value = result
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with self.assertRaises(ValueError):
+                    oem_catalog.review_source(
+                        "legacy-source", "admin", True, True, True
+                    )
+        self.assertEqual(connection.execute.call_count, 1)
+
+    def test_import_rejects_source_without_human_permission_review(self):
+        from unittest.mock import MagicMock
+
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.return_value = {
+            "id": 9,
+            "storage_allowed": False,
+            "redistribution_allowed": False,
+            "commercial_use_allowed": False,
+            "reviewed_by": None,
+            "reviewed_at": None,
+        }
+        with patch("app.oem_catalog.ensure_schema"):
+            with patch("app.oem_catalog._connect", return_value=connection):
+                with self.assertRaises(PermissionError):
+                    oem_catalog.import_vag_brand_batch(
+                        "unreviewed-feed", "volkswagen", "Volkswagen", "passenger",
+                        [{"record_id": "v1", "model": "Golf"}], [], [],
+                    )
+        self.assertEqual(connection.execute.call_count, 1)
+
+    def test_diagram_asset_requires_source_scoped_object_key(self):
+        with self.assertRaises(ValueError):
+            oem_catalog._verify_private_diagram_asset(
+                "vag-feed", "other-source/diagram.webp", "image/webp", "a" * 64
+            )
+
+    def test_diagram_asset_requires_supported_mime_type(self):
+        with self.assertRaises(ValueError):
+            oem_catalog._verify_private_diagram_asset(
+                "vag-feed", "vag-feed/diagram.svg", "image/svg+xml", "a" * 64
+            )
+
+    def test_diagram_asset_checks_private_object_metadata_and_checksum(self):
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.head_object.return_value = {
+            "ContentLength": 1024,
+            "ContentType": "image/webp",
+            "Metadata": {"sha256": "a" * 64},
+        }
+        with patch("app.oem_catalog._private_s3_client", return_value=client):
+            with patch.dict("os.environ", {"OEM_S3_BUCKET": "private-oem"}):
+                oem_catalog._verify_private_diagram_asset(
+                    "vag-feed", "vag-feed/diagram.webp", "image/webp", "a" * 64
+                )
+        client.head_object.assert_called_once_with(
+            Bucket="private-oem", Key="vag-feed/diagram.webp"
+        )
+
     def test_storage_requires_all_private_bucket_credentials(self):
         with patch.dict("os.environ", {
             "OEM_S3_ENDPOINT_URL": "https://s3.example.invalid",
