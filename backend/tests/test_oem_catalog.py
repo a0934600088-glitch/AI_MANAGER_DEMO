@@ -1,3 +1,5 @@
+import hashlib
+import io
 import unittest
 from unittest.mock import patch
 
@@ -80,17 +82,23 @@ class OemCatalogValidationTests(unittest.TestCase):
         from unittest.mock import MagicMock
 
         client = MagicMock()
+        content = b"private factory diagram bytes"
+        digest = hashlib.sha256(content).hexdigest()
         client.head_object.return_value = {
-            "ContentLength": 1024,
+            "ContentLength": len(content),
             "ContentType": "image/webp",
-            "Metadata": {"sha256": "a" * 64},
+            "Metadata": {"sha256": digest},
         }
+        client.get_object.return_value = {"Body": io.BytesIO(content)}
         with patch("app.oem_catalog._private_s3_client", return_value=client):
             with patch.dict("os.environ", {"OEM_S3_BUCKET": "private-oem"}):
                 oem_catalog._verify_private_diagram_asset(
-                    "vag-feed", "vag-feed/diagram.webp", "image/webp", "a" * 64
+                    "vag-feed", "vag-feed/diagram.webp", "image/webp", digest
                 )
         client.head_object.assert_called_once_with(
+            Bucket="private-oem", Key="vag-feed/diagram.webp"
+        )
+        client.get_object.assert_called_once_with(
             Bucket="private-oem", Key="vag-feed/diagram.webp"
         )
 
