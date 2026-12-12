@@ -665,25 +665,6 @@ def list_vehicle_diagrams(vin: str) -> list[dict]:
             JOIN oem_sources s ON s.id=d.source_id
               AND s.storage_allowed AND s.redistribution_allowed
               AND s.commercial_use_allowed
-            ORDER BY d.node_code,d.title
-        """).fetchall()
-    # Restrict rows to the fingerprint in SQL, keeping VIN values out of the result.
-    # (The predicate is deliberately separate from the SELECT projection.)
-    with _connect() as conn:
-        rows = conn.execute("""
-            SELECT d.id,d.node_code,d.title,d.language,d.mime_type,d.sha256,
-                   m.name AS manufacturer,vv.model,vv.generation,
-                   s.display_name AS source,s.license_reference
-            FROM oem_vin_configurations vc
-            JOIN oem_sources vin_src ON vin_src.id=vc.source_id
-              AND vin_src.storage_allowed AND vin_src.redistribution_allowed
-              AND vin_src.commercial_use_allowed
-            JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
-            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
-            JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
-            JOIN oem_sources s ON s.id=d.source_id
-              AND s.storage_allowed AND s.redistribution_allowed
-              AND s.commercial_use_allowed
             WHERE vc.vin_sha256=%s
             ORDER BY d.node_code,d.title
         """, (fingerprint,)).fetchall()
