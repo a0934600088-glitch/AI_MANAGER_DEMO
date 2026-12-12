@@ -313,36 +313,38 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
     if not term:
         raise ValueError("A part name or OEM number is required")
     ensure_schema()
+    normalized = "".join(ch for ch in term.upper() if ch.isalnum())
     with _connect() as conn:
         rows = conn.execute("""
             SELECT d.id AS diagram_id,d.node_code,d.title AS diagram_title,
-              p.callout,p.label,op.oem_number,op.description AS part_description,
-              m.name AS manufacturer,vv.model,vv.generation
+                   p.callout,p.label,p.x_percent,p.y_percent,
+                   op.oem_number,op.description AS part_description,
+                   m.name AS manufacturer,vv.model,vv.generation
             FROM oem_vin_configurations vc
-            JOIN oem_sources vin_src ON vin_src.id=vc.source_id AND vin_src.storage_allowed AND vin_src.redistribution_allowed AND vin_src.commercial_use_allowed AND vin_src.reviewed_at IS NOT NULL
+            JOIN oem_sources vin_src ON vin_src.id=vc.source_id
+              AND vin_src.storage_allowed AND vin_src.redistribution_allowed
+              AND vin_src.commercial_use_allowed AND vin_src.reviewed_at IS NOT NULL
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
             JOIN oem_sources variant_src ON variant_src.id=vv.source_id
               AND variant_src.storage_allowed AND variant_src.redistribution_allowed
               AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
-            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id
+            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
+            JOIN oem_sources diagram_src ON diagram_src.id=d.source_id
+              AND diagram_src.storage_allowed AND diagram_src.redistribution_allowed
+              AND diagram_src.commercial_use_allowed AND diagram_src.reviewed_at IS NOT NULL
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
-            JOIN oem_vehicle_variants vv ON vv.id=d.vehicle_variant_id
-              AND vv.manufacturer_id=op.manufacturer_id AND vv.verified
-            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
-              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
-              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
-            JOIN oem_sources part_src ON part_src.id=op.source_id AND part_src.storage_allowed AND part_src.redistribution_allowed AND part_src.commercial_use_allowed AND part_src.reviewed_at IS NOT NULL
-            JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed AND src.reviewed_at IS NOT NULL
+              AND op.manufacturer_id=vv.manufacturer_id
+            JOIN oem_sources part_src ON part_src.id=op.source_id
+              AND part_src.storage_allowed AND part_src.redistribution_allowed
+              AND part_src.commercial_use_allowed AND part_src.reviewed_at IS NOT NULL
             WHERE vc.vin_sha256=%s
               AND (op.normalized_number=%s OR p.label ILIKE %s OR op.description ILIKE %s)
             ORDER BY d.node_code,p.callout
             LIMIT 100
-        """, (fingerprint, "".join(ch for ch in term.upper() if ch.isalnum()),
-              "%" + term + "%", "%" + term + "%")).fetchall()
+        """, (fingerprint, normalized, "%" + term + "%", "%" + term + "%")).fetchall()
     return [dict(row) for row in rows]
-
 
 def diagram_download_url(diagram_id: int) -> str:
     """Return a short-lived signed URL only for a verified, licensed diagram."""
@@ -677,6 +679,9 @@ def list_vehicle_diagrams(vin: str) -> list[dict]:
               AND vin_src.storage_allowed AND vin_src.redistribution_allowed
               AND vin_src.commercial_use_allowed AND vin_src.reviewed_at IS NOT NULL
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_sources s ON s.id=d.source_id
@@ -687,30 +692,32 @@ def list_vehicle_diagrams(vin: str) -> list[dict]:
         """, (fingerprint,)).fetchall()
     return [dict(row) for row in rows]
 
-
 def diagram_positions(diagram_id: int) -> list[dict]:
     ensure_schema()
     with _connect() as conn:
         rows = conn.execute("""
             SELECT p.callout,p.label,p.x_percent,p.y_percent,
                    op.oem_number,op.description AS part_description,
-                   m.name AS manufacturer,s.display_name AS source
+                   m.name AS manufacturer,diagram_src.display_name AS source
             FROM oem_diagrams d
             JOIN oem_sources diagram_src ON diagram_src.id=d.source_id
               AND diagram_src.storage_allowed AND diagram_src.redistribution_allowed
               AND diagram_src.commercial_use_allowed AND diagram_src.reviewed_at IS NOT NULL
+            JOIN oem_vehicle_variants vv ON vv.id=d.vehicle_variant_id AND vv.verified
+            JOIN oem_sources variant_src ON variant_src.id=vv.source_id
+              AND variant_src.storage_allowed AND variant_src.redistribution_allowed
+              AND variant_src.commercial_use_allowed AND variant_src.reviewed_at IS NOT NULL
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
+              AND op.manufacturer_id=vv.manufacturer_id
             JOIN oem_sources part_src ON part_src.id=op.source_id
               AND part_src.storage_allowed AND part_src.redistribution_allowed
               AND part_src.commercial_use_allowed AND part_src.reviewed_at IS NOT NULL
-            JOIN oem_manufacturers m ON m.id=op.manufacturer_id AND m.active
-            JOIN oem_sources s ON s.id=d.source_id
+            JOIN oem_manufacturers m ON m.id=vv.manufacturer_id AND m.active
             WHERE d.id=%s AND d.verified
             ORDER BY p.callout
         """, (diagram_id,)).fetchall()
     if not rows:
-        # Distinguish an unavailable/unauthorized diagram from a valid empty scheme.
         with _connect() as conn:
             exists = conn.execute("""
                 SELECT 1 FROM oem_diagrams d
