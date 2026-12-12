@@ -132,6 +132,15 @@ class VehicleIdentifyRequest(BaseModel):
         return value.strip().upper() if isinstance(value, str) else value
 
 
+class VehicleDiagramsRequest(BaseModel):
+    vin: str = Field(min_length=17, max_length=17, pattern=r"^[A-HJ-NPR-Z0-9]{17}$")
+
+    @field_validator("vin", mode="before")
+    @classmethod
+    def normalize_vin(cls, value: str) -> str:
+        return value.strip().upper() if isinstance(value, str) else value
+
+
 class DiagramSearchRequest(BaseModel):
     vin: str = Field(min_length=17, max_length=17, pattern=r"^[A-HJ-NPR-Z0-9]{17}$")
     query: str = Field(min_length=1, max_length=160)
@@ -280,6 +289,51 @@ async def identify_vehicle(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Vehicle identification is temporarily unavailable.") from exc
+
+
+@router.post("/vehicles/diagrams")
+async def vehicle_diagrams(
+    payload: VehicleDiagramsRequest,
+    _: dict = Depends(require_catalog_access),
+):
+    try:
+        diagrams = await asyncio.to_thread(oem_catalog.list_vehicle_diagrams, payload.vin)
+        groups: dict[str, dict[str, Any]] = {}
+        for diagram in diagrams:
+            code = diagram["node_code"]
+            group = groups.setdefault(code, {
+                "node_code": code, "title": diagram["title"], "diagrams": []
+            })
+            group["diagrams"].append(diagram)
+        return {
+            "status": "matched" if diagrams else "not_found",
+            "groups": list(groups.values()),
+            "count": len(diagrams),
+            "is_demo_data": False,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Vehicle diagram lookup is unavailable.") from exc
+
+
+@router.get("/diagrams/{diagram_id}/positions")
+async def get_diagram_positions(
+    diagram_id: int,
+    _: dict = Depends(require_catalog_access),
+):
+    try:
+        positions = await asyncio.to_thread(oem_catalog.diagram_positions, diagram_id)
+        return {
+            "status": "matched" if positions else "empty",
+            "positions": positions,
+            "count": len(positions),
+            "is_demo_data": False,
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Diagram positions are unavailable.") from exc
 
 
 @router.post("/diagrams/search")
