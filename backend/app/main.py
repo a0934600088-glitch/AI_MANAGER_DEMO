@@ -571,16 +571,44 @@ async def admin_finance_export(start: date | None = None, end: date | None = Non
 
 @app.get("/api/catalog/v1/providers")
 async def providers():
-    return {
-        "limit": 1,
-        "configured": int(TRADESOFT_ENABLED),
-        "primary_provider": "tradesoft_parts_catalogs" if TRADESOFT_ENABLED else None,
-        "providers": [
-            {"id": "tradesoft_parts_catalogs", "name": "TradeSoft OEM Parts.Catalogs",
-             "kind": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED,
-             "capabilities": ["vin_decode", "frame_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
-             "authentication": "Server-side API key"},
+    internal_enabled = bool(
+        os.getenv("OEM_CATALOG_API_URL", "").strip()
+        and len(os.getenv("OEM_SERVICE_API_KEY", "").strip()) >= 32
+    )
+    providers_list = []
+    if internal_enabled:
+        providers_list.append({
+            "id": "intelligent_catalogue",
+            "name": "Intelligent Catalogue",
+            "kind": "internal_oem_catalogue",
+            "enabled": True,
+            "capabilities": [
+                "vin_decode", "vehicle_catalogue", "group_navigation",
+                "schemas", "oem_parts", "diagram_callouts",
+            ],
+            "authentication": "Private backend service key",
+        })
+    providers_list.append({
+        "id": "tradesoft_parts_catalogs",
+        "name": "TradeSoft OEM Parts.Catalogs",
+        "kind": "oem_parts_catalog",
+        "enabled": TRADESOFT_ENABLED,
+        "capabilities": [
+            "vin_decode", "frame_decode", "vehicle_catalogue",
+            "group_navigation", "schemas", "oem_parts", "diagram_callouts",
         ],
+        "authentication": "Server-side API key",
+    })
+    primary = (
+        "intelligent_catalogue" if internal_enabled
+        else "tradesoft_parts_catalogs" if TRADESOFT_ENABLED
+        else None
+    )
+    return {
+        "limit": 2,
+        "configured": int(internal_enabled or TRADESOFT_ENABLED),
+        "primary_provider": primary,
+        "providers": providers_list,
     }
 
 
