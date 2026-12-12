@@ -316,6 +316,7 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
               p.callout,p.label,op.oem_number,op.description AS part_description,
               m.name AS manufacturer,vv.model,vv.generation
             FROM oem_vin_configurations vc
+            JOIN oem_sources vin_src ON vin_src.id=vc.source_id AND vin_src.storage_allowed AND vin_src.redistribution_allowed AND vin_src.commercial_use_allowed
             JOIN oem_vehicle_variants vv ON vv.id=vc.vehicle_variant_id AND vv.verified
             JOIN oem_manufacturers m ON m.id=vv.manufacturer_id
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
