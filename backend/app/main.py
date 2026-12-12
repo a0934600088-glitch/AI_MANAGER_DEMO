@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
-from app import auth, finance, oem_catalog
+from app import auth, finance, oem_catalog, oem_client
+from app.oem_api import router as oem_api_router
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
@@ -36,6 +37,7 @@ app = FastAPI(
     version=APP_VERSION,
     description="OEM catalogue search through TradeSoft Parts.Catalogs.",
 )
+app.include_router(oem_api_router)
 
 _configured_origins = os.getenv("CORS_ORIGINS", "")
 allowed_origins = [
@@ -783,6 +785,42 @@ async def _catalog_event(provider: str, route: str, mode: str, status_code: int,
         pass
 
 
+def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
+    manufacturer = record.get("manufacturer") or ""
+    model = record.get("model") or ""
+    engine_code = record.get("engine_code") or ""
+    engine_description = record.get("engine_description") or ""
+    transmission_code = record.get("transmission_code") or ""
+    vehicle = {
+        "brand": manufacturer,
+        "make": manufacturer,
+        "model": model,
+        "model_description": model,
+        "generation": record.get("generation") or "",
+        "year_from": record.get("year_from"),
+        "year_to": record.get("year_to"),
+        "model_year": (
+            f"{record.get('year_from')}–{record.get('year_to')}"
+            if record.get("year_from") and record.get("year_to")
+            else record.get("year_from") or record.get("year_to")
+        ),
+        "engineCode": engine_code,
+        "engineInfo": engine_description,
+        "transmissionCode": transmission_code,
+        "market": record.get("market") or "",
+        "source": record.get("source") or "intelligent_catalogue",
+        "vehicle_attributes": {
+            key: value for key, value in {
+                "engineCode": engine_code,
+                "engineInfo": engine_description,
+                "transmissionCode": transmission_code,
+                "market": record.get("market") or "",
+            }.items() if value
+        },
+    }
+    return vehicle
+
+
 @app.post("/api/catalog/v1/vehicles/decode")
 async def decode_vehicle(payload: DecodeRequest, request: Request):
     vin = payload.vin.strip().upper()
@@ -791,6 +829,27 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
 
     started = asyncio.get_running_loop().time()
     try:
+        try:
+            internal_record = await oem_client.identify_vehicle(vin)
+            if internal_record:
+                vehicle = _normalize_internal_catalog_vehicle(internal_record)
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                completeness = _vehicle_completeness(vehicle)
+                await _catalog_event("intelligent_catalogue", "/api/catalog/v1/vehicles/decode", "vin_decode", 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("VIN decode", "intelligent_catalogue", "success", "Verified internal catalogue VIN lookup completed", {
+                    "catalog_verified": True,
+                    "vehicle_data_complete": completeness["details_complete"],
+                })
+                return {
+                    "vin": vin, "status": "success", "vehicle": vehicle,
+                    "vehicle_identity_complete": completeness["identity_complete"],
+                    "vehicle_data_complete": completeness["details_complete"],
+                    "vehicle_missing_fields": completeness["missing_fields"],
+                    "providers": [{"provider": "intelligent_catalogue", "status": "success", "elapsed_ms": elapsed}],
+                    "is_oem_catalog_verified": True, "source": "intelligent_catalogue",
+                }
+        except Exception as internal_exc:
+            trace("VIN decode", "intelligent_catalogue", "fallback", type(internal_exc).__name__)
         adapter = _require_tradesoft()
         rows = await adapter.decode(vin, "vin", payload.lang)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
@@ -846,6 +905,41 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
 
     started = asyncio.get_running_loop().time()
     try:
+        try:
+            internal_result = await oem_client.lookup(
+                vin or "", payload.mode, payload.q, payload.lang, payload.group_id
+            )
+            if internal_result is not None:
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                internal_status = (
+                    internal_result.get("status")
+                    if isinstance(internal_result, dict)
+                    and internal_result.get("status") in {"ambiguous", "not_found"}
+                    else "success"
+                )
+                await _catalog_event("intelligent_catalogue", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("OEM catalogue lookup", "intelligent_catalogue", internal_status, "Internal catalogue lookup completed", {
+                    "mode": payload.mode, "catalog_verified": internal_status == "success",
+                    "query": payload.q[:600] if payload.q else None,
+                })
+                return {
+                    "status": internal_status, "mode": payload.mode, "vin": vin,
+                    "source": "intelligent_catalogue", "result": internal_result,
+                    "catalog_results": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "result": internal_result,
+                        "elapsed_ms": elapsed,
+                    }],
+                    "providers": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "elapsed_ms": elapsed,
+                    }],
+                    "is_demo_data": False,
+                }
+        except Exception as internal_exc:
+            trace("OEM catalogue lookup", "intelligent_catalogue", "fallback", type(internal_exc).__name__, {
+                "mode": payload.mode,
+            })
         adapter = _require_tradesoft()
         result = await adapter.lookup(vin or "", payload.mode, payload.q, payload.lang, payload.group_id)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
