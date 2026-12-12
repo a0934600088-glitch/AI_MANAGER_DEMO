@@ -127,7 +127,7 @@ async def lookup(
             node_code = str(diagram.get("node_code") or "")
             if node_code and node_code not in seen:
                 seen.add(node_code)
-                groups.append({"groupId": node_code, "name": node_code, "hasSubgroups": False})
+                groups.append({"groupId": node_code, "name": diagram.get("node_title") or node_code, "hasSubgroups": False})
         return {"vehicle": vehicle, "catalogId": "intelligent_catalogue",
                 "groups": {"items": groups}}
 
