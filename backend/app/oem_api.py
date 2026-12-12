@@ -1,7 +1,7 @@
 """Versioned read-only API for the shared automotive intelligence catalogue.
 
-This first API slice is deliberately restricted to super-admin sessions. It is
-not an externally sellable API and does not yet accept third-party tenant keys.
+This first API slice accepts a private backend service key or a super-admin session.
+It is not an externally sellable API and does not yet accept third-party tenant keys.
 """
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ async def require_catalog_access(
 ) -> dict[str, Any]:
     """Allow a configured backend service key or an interactive super-admin session."""
     expected_key = os.getenv("OEM_SERVICE_API_KEY", "").strip()
+    if expected_key and len(expected_key) < 32:
+        raise HTTPException(status_code=503, detail="OEM service key must contain at least 32 characters.")
     if expected_key and x_oem_service_key and secrets.compare_digest(
         x_oem_service_key, expected_key
     ):
