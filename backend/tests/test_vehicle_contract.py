@@ -140,11 +140,22 @@ class VehicleContractTests(unittest.TestCase):
         finally:
             main.TRADESOFT_ADAPTER = previous
 
-    def test_only_tradesoft_is_exposed_as_catalog_provider(self):
-        result = asyncio.run(main.providers())
+    def test_tradesoft_is_exposed_when_internal_catalogue_is_not_configured(self):
+        with patch.dict("os.environ", {}, clear=True):
+            result = asyncio.run(main.providers())
         self.assertEqual(result["configured"], int(main.TRADESOFT_ENABLED))
         self.assertEqual([item["id"] for item in result["providers"]], ["tradesoft_parts_catalogs"])
         self.assertEqual(result["primary_provider"], "tradesoft_parts_catalogs" if main.TRADESOFT_ENABLED else None)
+
+    def test_internal_catalogue_is_primary_when_service_credentials_are_configured(self):
+        with patch.dict("os.environ", {
+            "OEM_CATALOG_API_URL": "https://catalog.internal",
+            "OEM_SERVICE_API_KEY": "k" * 48,
+        }, clear=True):
+            result = asyncio.run(main.providers())
+        self.assertEqual(result["primary_provider"], "intelligent_catalogue")
+        self.assertEqual(result["providers"][0]["id"], "intelligent_catalogue")
+        self.assertTrue(result["providers"][0]["enabled"])
 
     def test_decode_prefers_verified_internal_catalogue_match(self):
         async def internal_match(vin):
