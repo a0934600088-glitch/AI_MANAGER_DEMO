@@ -6,9 +6,11 @@ not an externally sellable API and does not yet accept third-party tenant keys.
 from __future__ import annotations
 
 import asyncio
+import os
+import secrets
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
@@ -18,9 +20,17 @@ router = APIRouter(prefix="/api/oem/v1", tags=["Intelligent Catalogue"])
 _bearer = HTTPBearer(auto_error=False)
 
 
-async def require_catalog_admin(
+async def require_catalog_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    x_oem_service_key: str | None = Header(default=None, alias="X-OEM-Service-Key"),
 ) -> dict[str, Any]:
+    """Allow a configured backend service key or an interactive super-admin session."""
+    expected_key = os.getenv("OEM_SERVICE_API_KEY", "").strip()
+    if expected_key and x_oem_service_key and secrets.compare_digest(
+        x_oem_service_key, expected_key
+    ):
+        return {"id": None, "role": "catalogue_service", "tenant_id": None,
+                "auth_method": "service_key"}
     token = credentials.credentials if credentials else None
     user = await asyncio.to_thread(auth.authenticate, token)
     return auth.require_role(user, "super_admin")
