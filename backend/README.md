@@ -61,6 +61,22 @@ POST /api/catalog/v1/lookup
 {"mode":"parts","vin":"WVWZZZAUZJP594600","group_id":"<selected-group-id>","lang":"ru"}
 ```
 
+## Internal Intelligent Catalogue service
+
+A separate internal OEM database is available under `/api/oem/v1`. It is independent of the existing TradeSoft provider and must not be confused with TradeSoft's licensed live API.
+
+- `OEM_DATABASE_URL` — dedicated PostgreSQL database for owned/licensed catalogue records.
+- `OEM_VIN_HASH_KEY` — private HMAC key, minimum 32 characters; raw VINs are not stored.
+- `OEM_SERVICE_API_KEY` — private backend-to-backend key, minimum 32 characters, sent as `X-OEM-Service-Key` for read-only catalogue calls.
+- `OEM_CATALOG_API_URL` — internal catalogue API base URL used by the AI Manager VIN decoder. If unset, AI Manager continues using the existing TradeSoft path.
+- `OEM_S3_ENDPOINT_URL`, `OEM_S3_BUCKET`, `OEM_S3_ACCESS_KEY_ID`, `OEM_S3_SECRET_ACCESS_KEY` — private diagram object storage.
+
+The internal API provides verified VIN identification, VIN-specific diagram listing, diagram callout positions, OEM number lookup and short-lived licensed diagram URLs. Source registration, source-rights review and VAG import are super-admin-only; the service key cannot perform write operations. A source must be explicitly reviewed for storage, commercial use and redistribution before its records are imported or returned by customer-facing search.
+
+The VAG importer accepts vehicle variants, hashed VIN mappings, OEM parts, diagram manifests and callout coordinates. Diagram files must be uploaded separately to private S3-compatible storage under the approved source prefix; the importer verifies object existence, MIME type, size and SHA-256 metadata before accepting them. Callouts must reference an OEM part from the same brand and source. Do not populate the database with scraped or unlicensed TradeSoft catalogue content. The internal database remains empty until a permitted source feed and its licence scope have been reviewed.
+
+AI Manager checks the internal catalogue first when `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY` are configured. Verified VIN identity, diagram/group selection and OEM callout lookup can use the internal API. If the internal catalogue has no verified vehicle or diagram data, the existing TradeSoft path remains the fallback. No customer-facing deployment has been made from this development branch.
+
 ## Environment
 
 - `TRADESOFT_API_TOKEN` — required API key, set only in Railway service variables.
