@@ -465,10 +465,48 @@ def review_source(
     return dict(row)
 
 
+
+def _private_s3_client():
+    if not diagram_storage_configured():
+        raise RuntimeError("Private diagram object storage is not configured")
+    import boto3
+    from botocore.config import Config
+    return boto3.client(
+        "s3",
+        endpoint_url=os.environ["OEM_S3_ENDPOINT_URL"],
+        aws_access_key_id=os.environ["OEM_S3_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["OEM_S3_SECRET_ACCESS_KEY"],
+        region_name=os.getenv("OEM_S3_REGION", "iad"),
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
+def _verify_private_diagram_asset(source_key: str, object_key: str,
+                                  mime_type: str, expected_sha256: str) -> None:
+    if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise ValueError("Unsupported diagram image format")
+    if (not object_key.startswith(source_key + "/")
+            or ".." in object_key.split("/")
+            or object_key.startswith("/")):
+        raise ValueError("Diagram object key must be isolated under its source prefix")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256):
+        raise ValueError("Diagram SHA-256 must contain 64 hexadecimal characters")
+    head = _private_s3_client().head_object(
+        Bucket=os.environ["OEM_S3_BUCKET"], Key=object_key
+    )
+    size = int(head.get("ContentLength") or 0)
+    if size < 1 or size > 25 * 1024 * 1024:
+        raise ValueError("Diagram asset must be between 1 byte and 25 MB")
+    if head.get("ContentType") != mime_type:
+        raise ValueError("Diagram object MIME type does not match import manifest")
+    metadata_hash = (head.get("Metadata") or {}).get("sha256", "").lower()
+    if not hmac.compare_digest(metadata_hash, expected_sha256.lower()):
+        raise ValueError("Diagram object SHA-256 metadata does not match import manifest")
+
 def import_vag_brand_batch(
     source_key: str, brand_slug: str, brand_name: str, category: str,
     variants: list[dict], vin_configurations: list[dict],
-    parts: list[dict],
+    parts: list[dict], diagrams: list[dict] | None = None,
 ) -> dict:
     """Import a bounded, provenance-bound VAG brand batch transactionally.
 
@@ -477,6 +515,7 @@ def import_vag_brand_batch(
     use and redistribution. Existing source-record IDs are immutable: conflicting
     re-imports fail instead of silently overwriting catalogue identity.
     """
+    diagrams = diagrams or []
     key = source_key.strip().lower()
     slug = brand_slug.strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", slug):
@@ -485,9 +524,9 @@ def import_vag_brand_batch(
         raise ValueError("Invalid manufacturer category")
     if not brand_name.strip():
         raise ValueError("Manufacturer name is required")
-    if len(variants) > 500 or len(vin_configurations) > 5000 or len(parts) > 5000:
+    if len(variants) > 500 or len(vin_configurations) > 5000 or len(parts) > 5000 or len(diagrams) > 500:
         raise ValueError("Import batch exceeds the maximum record limit")
-    if not variants and not vin_configurations and not parts:
+    if not variants and not vin_configurations and not parts and not diagrams:
         raise ValueError("Import batch is empty")
 
     fingerprints = []
@@ -498,7 +537,7 @@ def import_vag_brand_batch(
     with _connect() as conn:
         source = conn.execute("""
             SELECT id,storage_allowed,redistribution_allowed,commercial_use_allowed,
-                   reviewed_by,reviewed_at
+                   reviewed_by,reviewed_at,license_reference
             FROM oem_sources WHERE source_key=%s
         """, (key,)).fetchone()
     if not source:
@@ -514,7 +553,8 @@ def import_vag_brand_batch(
             VALUES (%s,'running',NOW()) RETURNING id
         """, (source["id"],)).fetchone()
     job_id = job["id"]
-    seen = len(variants) + len(vin_configurations) + len(parts)
+    seen = (len(variants) + len(vin_configurations) + len(parts)
+            + len(diagrams) + sum(len(item.get("positions", [])) for item in diagrams))
     accepted = 0
     rejected = 0
     try:
@@ -633,6 +673,92 @@ def import_vag_brand_batch(
                             or existing["description"] != item.get("description", "").strip()[:500]):
                         raise ValueError("Conflicting re-import for OEM part number")
                     rejected += 1
+
+            for diagram in diagrams:
+                source_diagram_id = diagram["source_diagram_id"].strip()
+                node_code = diagram["node_code"].strip()
+                title = diagram["title"].strip()
+                variant_id = variant_ids.get(diagram["variant_record_id"])
+                if variant_id is None:
+                    found = conn.execute("""
+                        SELECT id FROM oem_vehicle_variants
+                        WHERE manufacturer_id=%s AND source_id=%s
+                          AND source_record_id=%s AND verified
+                    """, (manufacturer_id, source["id"], diagram["variant_record_id"])).fetchone()
+                    variant_id = found["id"] if found else None
+                if variant_id is None:
+                    raise ValueError("Diagram references an unknown vehicle variant")
+                _verify_private_diagram_asset(
+                    key, diagram["object_key"], diagram["mime_type"], diagram["sha256"]
+                )
+                values = (
+                    variant_id, source["id"], node_code, title,
+                    diagram.get("language", "en"), diagram["object_key"],
+                    diagram["mime_type"], diagram["sha256"].lower(),
+                    source_diagram_id, source["license_reference"],
+                )
+                inserted = conn.execute("""
+                    INSERT INTO oem_diagrams
+                      (vehicle_variant_id,source_id,node_code,title,language,
+                       object_key,mime_type,sha256,source_diagram_id,
+                       license_reference,verified)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE)
+                    ON CONFLICT(vehicle_variant_id,source_id,source_diagram_id) DO NOTHING
+                    RETURNING id
+                """, values).fetchone()
+                if inserted:
+                    diagram_id = inserted["id"]
+                    accepted += 1
+                else:
+                    existing = conn.execute("""
+                        SELECT id,node_code,title,language,object_key,mime_type,sha256
+                        FROM oem_diagrams
+                        WHERE vehicle_variant_id=%s AND source_id=%s AND source_diagram_id=%s
+                    """, (variant_id, source["id"], source_diagram_id)).fetchone()
+                    expected = {
+                        "node_code": node_code, "title": title,
+                        "language": diagram.get("language", "en"),
+                        "object_key": diagram["object_key"], "mime_type": diagram["mime_type"],
+                        "sha256": diagram["sha256"].lower(),
+                    }
+                    if not existing or any(existing[field] != value for field, value in expected.items()):
+                        raise ValueError("Conflicting re-import for factory diagram")
+                    diagram_id = existing["id"]
+                    rejected += 1
+
+                for position in diagram.get("positions", []):
+                    part_number = position["oem_number"].strip().upper()
+                    normalized_part = "".join(ch for ch in part_number if ch.isalnum())
+                    part = conn.execute("""
+                        SELECT id FROM oem_parts
+                        WHERE manufacturer_id=%s AND source_id=%s
+                          AND normalized_number=%s AND verified
+                    """, (manufacturer_id, source["id"], normalized_part)).fetchone()
+                    if not part:
+                        raise ValueError("Diagram callout references an OEM part absent from this source")
+                    callout = position["callout"].strip()
+                    label = position.get("label", "").strip()
+                    x_percent = position.get("x_percent")
+                    y_percent = position.get("y_percent")
+                    position_row = conn.execute("""
+                        INSERT INTO oem_diagram_positions
+                          (diagram_id,callout,part_id,label,x_percent,y_percent)
+                        VALUES (%s,%s,%s,%s,%s,%s)
+                        ON CONFLICT(diagram_id,callout,part_id) DO NOTHING
+                        RETURNING id
+                    """, (diagram_id, callout, part["id"], label, x_percent, y_percent)).fetchone()
+                    if position_row:
+                        accepted += 1
+                    else:
+                        existing_position = conn.execute("""
+                            SELECT label,x_percent,y_percent FROM oem_diagram_positions
+                            WHERE diagram_id=%s AND callout=%s AND part_id=%s
+                        """, (diagram_id, callout, part["id"])).fetchone()
+                        if (not existing_position or existing_position["label"] != label
+                                or existing_position["x_percent"] != x_percent
+                                or existing_position["y_percent"] != y_percent):
+                            raise ValueError("Conflicting re-import for diagram callout")
+                        rejected += 1
 
             conn.execute("""
                 UPDATE oem_import_jobs
