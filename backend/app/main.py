@@ -905,6 +905,41 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
 
     started = asyncio.get_running_loop().time()
     try:
+        try:
+            internal_result = await oem_client.lookup(
+                vin or "", payload.mode, payload.q, payload.lang, payload.group_id
+            )
+            if internal_result is not None:
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                internal_status = (
+                    internal_result.get("status")
+                    if isinstance(internal_result, dict)
+                    and internal_result.get("status") in {"ambiguous", "not_found"}
+                    else "success"
+                )
+                await _catalog_event("intelligent_catalogue", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("OEM catalogue lookup", "intelligent_catalogue", internal_status, "Internal catalogue lookup completed", {
+                    "mode": payload.mode, "catalog_verified": internal_status == "success",
+                    "query": payload.q[:600] if payload.q else None,
+                })
+                return {
+                    "status": internal_status, "mode": payload.mode, "vin": vin,
+                    "source": "intelligent_catalogue", "result": internal_result,
+                    "catalog_results": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "result": internal_result,
+                        "elapsed_ms": elapsed,
+                    }],
+                    "providers": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "elapsed_ms": elapsed,
+                    }],
+                    "is_demo_data": False,
+                }
+        except Exception as internal_exc:
+            trace("OEM catalogue lookup", "intelligent_catalogue", "fallback", type(internal_exc).__name__, {
+                "mode": payload.mode,
+            })
         adapter = _require_tradesoft()
         result = await adapter.lookup(vin or "", payload.mode, payload.q, payload.lang, payload.group_id)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
