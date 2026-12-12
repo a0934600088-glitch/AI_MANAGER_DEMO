@@ -321,6 +321,7 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
+            JOIN oem_sources part_src ON part_src.id=op.source_id AND part_src.storage_allowed AND part_src.redistribution_allowed AND part_src.commercial_use_allowed
             JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed
             WHERE vc.vin_sha256=%s
               AND (op.normalized_number=%s OR p.label ILIKE %s OR op.description ILIKE %s)
