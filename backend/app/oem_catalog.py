@@ -498,6 +498,8 @@ def create_diagram_upload_url(
     key = source_key.strip().lower()
     diagram_id = source_diagram_id.strip()
     extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,79}", key):
+        raise ValueError("Invalid source key")
     if mime_type not in extensions:
         raise ValueError("Unsupported diagram image format")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,159}", diagram_id) or ".." in diagram_id:
@@ -517,7 +519,7 @@ def create_diagram_upload_url(
     if not (source["storage_allowed"] and source["reviewed_at"]
             and source["terms_url"] and source["license_reference"]):
         raise PermissionError("Source is not approved for diagram storage")
-    object_key = f"{key}/{diagram_id}.{extensions[mime_type]}"
+    object_key = f"{key}/{diagram_id}-{expected_sha256[:12].lower()}.{extensions[mime_type]}"
     bucket = os.environ.get("OEM_S3_BUCKET", "").strip()
     if not bucket:
         raise RuntimeError("Private diagram object storage is not configured")
@@ -538,6 +540,7 @@ def create_diagram_upload_url(
         "upload_url": url,
         "required_headers": {
             "Content-Type": mime_type,
+            "Content-Length": str(content_length),
             "x-amz-meta-sha256": expected_sha256.lower(),
         },
         "expires_in_seconds": 300,
