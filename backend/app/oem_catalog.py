@@ -281,7 +281,7 @@ def identify_vehicle(vin: str) -> dict | None:
             JOIN oem_manufacturers m
               ON m.id=vv.manufacturer_id AND m.active
             JOIN oem_sources s
-              ON s.id=vc.source_id AND s.storage_allowed
+              ON s.id=vc.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
             WHERE vc.vin_sha256=%s
             LIMIT 1
         """, (fingerprint,)).fetchone()
@@ -297,7 +297,7 @@ def search_oem_number(number: str) -> list[dict]:
             SELECT p.oem_number,p.description,m.name AS manufacturer,s.display_name AS source
             FROM oem_parts p
             JOIN oem_manufacturers m ON m.id=p.manufacturer_id
-            JOIN oem_sources s ON s.id=p.source_id AND s.storage_allowed
+            JOIN oem_sources s ON s.id=p.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
             WHERE p.normalized_number=%s AND p.verified
             ORDER BY m.name
         """, (normalized,)).fetchall()
@@ -321,7 +321,7 @@ def search_diagram_positions(vin: str, query: str) -> list[dict]:
             JOIN oem_diagrams d ON d.vehicle_variant_id=vv.id AND d.verified
             JOIN oem_diagram_positions p ON p.diagram_id=d.id
             JOIN oem_parts op ON op.id=p.part_id AND op.verified
-            JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed
+            JOIN oem_sources src ON src.id=d.source_id AND src.storage_allowed AND src.redistribution_allowed AND src.commercial_use_allowed
             WHERE vc.vin_sha256=%s
               AND (op.normalized_number=%s OR p.label ILIKE %s OR op.description ILIKE %s)
             ORDER BY d.node_code,p.callout
@@ -340,7 +340,7 @@ def diagram_download_url(diagram_id: int) -> str:
         row = conn.execute("""
             SELECT d.object_key, d.mime_type
             FROM oem_diagrams d
-            JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed
+            JOIN oem_sources s ON s.id=d.source_id AND s.storage_allowed AND s.redistribution_allowed AND s.commercial_use_allowed
             WHERE d.id=%s AND d.verified
         """, (diagram_id,)).fetchone()
     if not row:
