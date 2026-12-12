@@ -106,6 +106,11 @@ class VagImportRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_batch_references(self):
+        allowed_vag_brands = {
+            "volkswagen", "volkswagen-commercial", "audi", "seat", "skoda", "cupra"
+        }
+        if self.brand_slug not in allowed_vag_brands:
+            raise ValueError("This importer is limited to Volkswagen Group brands")
         variant_ids = [item.record_id for item in self.variants]
         if len(variant_ids) != len(set(variant_ids)):
             raise ValueError("Variant record_id values must be unique within the batch")
