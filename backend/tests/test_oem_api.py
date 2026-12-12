@@ -1,0 +1,67 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.oem_api import require_catalog_admin, router
+
+
+class OemApiTests(unittest.TestCase):
+    def setUp(self):
+        self.app = FastAPI()
+        self.app.include_router(router)
+        self.app.dependency_overrides[require_catalog_admin] = lambda: {
+            "id": 1, "role": "super_admin", "tenant_id": None
+        }
+        self.client = TestClient(self.app)
+
+    def tearDown(self):
+        self.client.close()
+
+    def test_vehicle_identify_returns_not_found_without_guessing(self):
+        with patch("app.oem_api.oem_catalog.identify_vehicle", return_value=None):
+            response = self.client.post(
+                "/api/oem/v1/vehicles/identify",
+                json={"vin": "VWVZZZAUZJP594600"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "not_found")
+        self.assertIsNone(response.json()["vehicle"])
+
+    def test_vehicle_identify_returns_verified_match(self):
+        vehicle = {
+            "manufacturer": "Volkswagen",
+            "model": "Golf",
+            "engine_code": "DDYA",
+            "source": "Approved source",
+            "verified": True,
+        }
+        with patch("app.oem_api.oem_catalog.identify_vehicle", return_value=vehicle):
+            response = self.client.post(
+                "/api/oem/v1/vehicles/identify",
+                json={"vin": "VWVZZZAUZJP594600"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "matched")
+        self.assertEqual(response.json()["vehicle"]["engine_code"], "DDYA")
+
+    def test_invalid_vin_is_rejected_before_catalogue_lookup(self):
+        with patch("app.oem_api.oem_catalog.identify_vehicle") as lookup:
+            response = self.client.post(
+                "/api/oem/v1/vehicles/identify",
+                json={"vin": "NOT-A-VIN"},
+            )
+        self.assertEqual(response.status_code, 422)
+        lookup.assert_not_called()
+
+    def test_oem_lookup_returns_empty_not_found_result(self):
+        with patch("app.oem_api.oem_catalog.search_oem_number", return_value=[]):
+            response = self.client.get("/api/oem/v1/parts/000000000")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "not_found")
+        self.assertEqual(response.json()["count"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
