@@ -522,10 +522,15 @@ def import_vag_brand_batch(
             manufacturer = conn.execute("""
                 INSERT INTO oem_manufacturers(slug,name,category)
                 VALUES (%s,%s,%s)
-                ON CONFLICT(slug) DO UPDATE SET
-                  name=EXCLUDED.name, category=EXCLUDED.category, active=TRUE
-                RETURNING id
+                ON CONFLICT(slug) DO NOTHING
+                RETURNING id,name,category
             """, (slug, brand_name.strip(), category)).fetchone()
+            if not manufacturer:
+                manufacturer = conn.execute("""
+                    SELECT id,name,category FROM oem_manufacturers WHERE slug=%s
+                """, (slug,)).fetchone()
+                if not manufacturer or manufacturer["name"] != brand_name.strip() or manufacturer["category"] != category:
+                    raise ValueError("Manufacturer slug already exists with conflicting identity")
             manufacturer_id = manufacturer["id"]
             variant_ids: dict[str, int] = {}
 
