@@ -147,6 +147,13 @@ class DiagramSearchRequest(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+@router.get("/sources")
+async def list_catalogue_sources(
+    _: dict = Depends(require_catalog_admin),
+):
+    return {"sources": await asyncio.to_thread(oem_catalog.list_sources)}
+
+
 @router.post("/sources", status_code=201)
 async def register_catalogue_source(
     payload: SourceRegisterRequest,
@@ -187,7 +194,7 @@ async def review_catalogue_source(
         raise HTTPException(status_code=503, detail="Source review could not be saved.") from exc
 
 
-@router.post("/imports/vag", status_code=202)
+@router.post("/imports/vag")
 async def import_vag_catalogue_batch(
     payload: VagImportRequest,
     _: dict = Depends(require_catalog_admin),
