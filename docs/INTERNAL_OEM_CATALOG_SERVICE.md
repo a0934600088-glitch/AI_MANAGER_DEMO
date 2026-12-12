@@ -32,7 +32,20 @@ The backend already contains an initial independent OEM storage module at `backe
 
 The schema currently expects a separate `OEM_DATABASE_URL`, a private `OEM_VIN_HASH_KEY` (minimum 32 characters), and private S3-compatible diagram storage credentials. This is a foundation, not a populated global catalogue. The existing TradeSoft adapter remains a provider integration; it must not be represented as owned data or copied into permanent storage unless the relevant contract allows it.
 
-## Relationship to AI Manager\n\nThe catalogue is not a second copy of the AI Manager and AI Manager is not a second catalogue. Both use one canonical automotive intelligence domain and the same deterministic identity, fitment, OEM and diagram services. The catalogue product exposes those capabilities as data/search APIs. AI Manager adds customer dialogue, AI intent interpretation, shop-specific CRM adapters, pricing/stock, offers, order creation and human handoff. AI interpretation may select tools and explain results but cannot invent or override automotive facts. See `docs/AI_MANAGER_AND_INTELLIGENT_CATALOGUE_ARCHITECTURE.md` for the two-product platform boundary and data ownership model.\n\n## Target architecture
+## Relationship to AI Manager\n\nThe catalogue is not a second copy of the AI Manager and AI Manager is not a second catalogue. Both use one canonical automotive intelligence domain and the same deterministic identity, fitment, OEM and diagram services. The catalogue product exposes those capabilities as data/search APIs. AI Manager adds customer dialogue, AI intent interpretation, shop-specific CRM adapters, pricing/stock, offers, order creation and human handoff. AI interpretation may select tools and explain results but cannot invent or override automotive facts. See `docs/AI_MANAGER_AND_INTELLIGENT_CATALOGUE_ARCHITECTURE.md` for the two-product platform boundary and data ownership model.\n\n## Implemented API slice on the current development branch
+
+The branch now mounts a first read-only versioned API at `/api/oem/v1`:
+- `GET /health`, `GET /summary`, `GET /coverage`;
+- `POST /vehicles/identify` (VIN only; verified vehicle + commercially redistributable source);
+- `POST /diagrams/search` (VIN + requested part text; verified diagram positions);
+- `GET /parts/{oem_number}` (verified OEM records);
+- `GET /diagrams/{diagram_id}/download-url` (short-lived signed URL).
+
+This first slice is deliberately restricted to authenticated `super_admin` sessions. It is not yet a machine-to-machine API for AI Manager, not a tenant API, and not ready for external customers. All customer-facing lookup and diagram-asset queries require explicit storage, commercial-use and redistribution permissions on the source. If the independent OEM database or object storage is unavailable, the API fails closed.
+
+Automated API tests cover matched/not-found VIN results, malformed VIN rejection, empty OEM lookup, missing authentication and non-admin rejection. GitHub Actions must pass before this branch is treated as test-ready. No data has been imported and no production/test deployment has been triggered by these commits.
+
+## Target architecture
 
 - API: FastAPI module, versioned under `/api/oem/v1`.
 - Persistence: PostgreSQL OEM database, separate from analytics/finance data.
