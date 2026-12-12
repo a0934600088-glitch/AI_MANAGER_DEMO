@@ -102,6 +102,74 @@ class OemApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 403)
 
+    def test_source_registration_starts_unapproved(self):
+        source = {
+            "id": 4, "source_key": "test-catalog", "display_name": "Test Catalogue",
+            "storage_allowed": False, "redistribution_allowed": False,
+            "commercial_use_allowed": False, "reviewed_by": None, "reviewed_at": None,
+        }
+        with patch("app.oem_api.oem_catalog.register_source", return_value=source):
+            response = self.client.post("/api/oem/v1/sources", json={
+                "source_key": "test-catalog",
+                "display_name": "Test Catalogue",
+                "terms_url": "https://example.com/terms",
+                "license_reference": "License v1",
+            })
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json()["approval_required"])
+        self.assertFalse(response.json()["source"]["storage_allowed"])
+
+    def test_vag_import_uses_admin_only_route_and_calls_importer(self):
+        expected = {
+            "job_id": 11, "status": "completed", "records_seen": 1,
+            "records_accepted": 1, "records_rejected": 0,
+            "manufacturer": {"slug": "volkswagen", "name": "Volkswagen"},
+        }
+        with patch("app.oem_api.oem_catalog.import_vag_brand_batch", return_value=expected) as importer:
+            response = self.client.post("/api/oem/v1/imports/vag", json={
+                "source_key": "approved-vag-feed",
+                "brand_slug": "volkswagen",
+                "brand_name": "Volkswagen",
+                "category": "passenger",
+                "variants": [{
+                    "record_id": "variant-1",
+                    "model": "Golf",
+                    "generation": "VII",
+                    "year_from": 2017,
+                    "year_to": 2020,
+                    "engine_code": "DDYA",
+                }],
+            })
+        self.assertEqual(response.status_code, 202)
+        importer.assert_called_once()
+
+    def test_vag_import_rejects_non_vag_brand(self):
+        with patch("app.oem_api.oem_catalog.import_vag_brand_batch") as importer:
+            response = self.client.post("/api/oem/v1/imports/vag", json={
+                "source_key": "approved-vag-feed",
+                "brand_slug": "toyota",
+                "brand_name": "Toyota",
+                "category": "passenger",
+                "parts": [{"record_id": "p1", "oem_number": "123"}],
+            })
+        self.assertEqual(response.status_code, 422)
+        importer.assert_not_called()
+
+    def test_service_key_cannot_register_or_approve_sources(self):
+        self.app.dependency_overrides.clear()
+        with patch.dict("os.environ", {"OEM_SERVICE_API_KEY": "s" * 48}):
+            response = self.client.post(
+                "/api/oem/v1/sources",
+                headers={"X-OEM-Service-Key": "s" * 48},
+                json={
+                    "source_key": "test-catalog",
+                    "display_name": "Test Catalogue",
+                    "terms_url": "https://example.com/terms",
+                    "license_reference": "License v1",
+                },
+            )
+        self.assertEqual(response.status_code, 401)
+
     def test_oem_lookup_returns_empty_not_found_result(self):
         with patch("app.oem_api.oem_catalog.search_oem_number", return_value=[]):
             response = self.client.get("/api/oem/v1/parts/000000000")
