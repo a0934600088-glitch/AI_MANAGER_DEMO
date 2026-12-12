@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
 from app import auth, finance, oem_catalog
+from app.oem_api import router as oem_api_router
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
@@ -36,6 +37,7 @@ app = FastAPI(
     version=APP_VERSION,
     description="OEM catalogue search through TradeSoft Parts.Catalogs.",
 )
+app.include_router(oem_api_router)
 
 _configured_origins = os.getenv("CORS_ORIGINS", "")
 allowed_origins = [
