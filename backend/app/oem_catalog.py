@@ -262,6 +262,31 @@ def manufacturer_coverage() -> list[dict]:
     return [dict(row) for row in rows]
 
 
+
+def identify_vehicle(vin: str) -> dict | None:
+    """Resolve a VIN only through a verified variant and an approved source."""
+    fingerprint = vin_fingerprint(vin)
+    ensure_schema()
+    with _connect() as conn:
+        row = conn.execute("""
+            SELECT m.name AS manufacturer, m.category AS vehicle_category,
+                   vv.model, vv.generation, vv.year_from, vv.year_to,
+                   vv.engine_code, vv.engine_description,
+                   vv.transmission_code, vv.market,
+                   s.display_name AS source, s.license_reference,
+                   vc.verified_at
+            FROM oem_vin_configurations vc
+            JOIN oem_vehicle_variants vv
+              ON vv.id=vc.vehicle_variant_id AND vv.verified
+            JOIN oem_manufacturers m
+              ON m.id=vv.manufacturer_id AND m.active
+            JOIN oem_sources s
+              ON s.id=vc.source_id AND s.storage_allowed
+            WHERE vc.vin_sha256=%s
+            LIMIT 1
+        """, (fingerprint,)).fetchone()
+    return dict(row) if row else None
+
 def search_oem_number(number: str) -> list[dict]:
     normalized = "".join(ch for ch in number.upper() if ch.isalnum())
     if not normalized or len(normalized) > 64:
