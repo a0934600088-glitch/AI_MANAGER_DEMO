@@ -122,10 +122,11 @@ class OemCataloguePostgresIntegrationTests(unittest.TestCase):
         parts_found = oem_catalog.search_oem_number("5Q0615301")
         self.assertEqual(parts_found[0]["manufacturer"], "Volkswagen")
 
-        repeated = oem_catalog.import_vag_brand_batch(
-            "vag-integration", "volkswagen", "Volkswagen", "passenger",
-            variants, vins, parts, diagrams,
-        )
+        with patch("app.oem_catalog._verify_private_diagram_asset"):
+            repeated = oem_catalog.import_vag_brand_batch(
+                "vag-integration", "volkswagen", "Volkswagen", "passenger",
+                variants, vins, parts, diagrams,
+            )
         self.assertEqual(repeated["records_accepted"], 0)
         self.assertEqual(repeated["records_rejected"], 5)
 
