@@ -82,7 +82,7 @@ class VehicleContractTests(unittest.TestCase):
             },
         })
         attrs = vehicle["vehicle_attributes"]
-        self.assertEqual(attrs["engineInfo"], "1.6 MPI")
+        self.assertEqual(attrs["engineType"], "1.6 MPI")
         self.assertEqual(attrs["engineDisplacement"], "1598 cc")
         self.assertEqual(attrs["powerKw"], "77")
         self.assertEqual(attrs["fuelType"], "Petrol")
