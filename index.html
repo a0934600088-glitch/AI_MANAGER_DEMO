@@ -258,24 +258,24 @@ function renderCatalogParts(result){
   zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
   controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);shell.append(controls,stage);
   img.onload=()=>{overlay.innerHTML='';const w=img.naturalWidth||1,h=img.naturalHeight||1;positions.forEach(position=>{
-   const coords=position.coordinates||position.coords;if(!Array.isArray(coords)||coords.length<2)return;
+   const coords=position.coordinates||position.coords;const hasBox=Array.isArray(coords)&&coords.length>=2;const hasPercent=Number.isFinite(Number(position.x))&&Number.isFinite(Number(position.y));if(!hasBox&&!hasPercent)return;
    const marker=document.createElement('button');marker.type='button';marker.textContent=String(position.number??position.positionNumber??'');
    marker.style.cssText='position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:2px 5px;min-width:23px;border-radius:50%;font-size:10px;border:1px solid #111;background:#f6d365;color:#111;box-shadow:0 1px 4px #0009';
-   marker.style.left=((Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=((Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
+   marker.style.left=(hasPercent?Number(position.x)*100:(Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=(hasPercent?Number(position.y)*100:(Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
    marker.onclick=()=>{const part=flatParts.find(x=>String(x.positionNumber??x.position_number??x.callout??x.position??'')===String(position.number??position.positionNumber??''));if(part){const number=catalogValue(part,['number','oeNumber','oe_number','partNumber','part_number','oemNumber','oem_number']);const name=catalogValue(part,['name','title','description','partName','part_name','text'])||'Деталь';add('Выбрана деталь: '+name+' · позиция '+(position.number??position.positionNumber)+(number?' · оригинальный номер '+number:''),'bot','good')}else add('Выбрана позиция '+(position.number??position.positionNumber)+'. TradeSoft не вернул для неё OE-номер в этом ответе.','bot','system')};
    overlay.append(marker)
   })};
   elAppendImage(shell,stage);$('messages').append(shell)
  }else showImages(payload);
- if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('TradeSoft не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
- const el=document.createElement('div');el.className='msg';const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Позиции оригинального каталога TradeSoft';el.append(heading);
+ if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
+ const el=document.createElement('div');el.className='msg';const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Позиции оригинального каталога '+(payload?.provider==='solocatalog'?'SoloCatalog':'TradeSoft');el.append(heading);
  flatParts.forEach((item,index)=>{const line=document.createElement('button');line.type='button';line.className='secondary';line.style.cssText='display:block;width:100%;text-align:left;margin-top:6px;white-space:normal';const name=catalogValue(item,['name','title','description','partName','part_name','text'])||('Позиция '+(index+1));const oe=catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']);const callout=catalogValue(item,['positionNumber','position_number','callout','position']);line.textContent=name+(callout?' · позиция '+callout:'')+(oe?' · OE '+oe:'');line.onclick=()=>add('Выбрана деталь: '+name+(callout?' · позиция '+callout:'')+(oe?' · оригинальный номер '+oe:''),'bot','good');el.append(line)});
  $('messages').append(el);scrollEnd()
 }
 function elAppendImage(parent,child){parent.append(child)}
 function renderCatalogSchemas(result,query=pendingPartQuery){
  let schemas=catalogRows(result?.schemas,['items','data','results','schemas','list']);
- if(!schemas.length){add('TradeSoft не нашёл оригинальную схему по этому названию детали. Выдуманный узел не подставляется. Уточните название детали или передайте запрос менеджеру.','bot','system');return}
+ if(!schemas.length){add('OEM-каталог не нашёл оригинальную схему по этому названию детали. Выдуманный узел не подставляется. Уточните название детали или передайте запрос менеджеру.','bot','system');return}
  const groupOf=s=>catalogValue(s,['groupId','group_id','groupID','id','Id']);
  const imageOf=s=>catalogValue(s,['img','image','imageUrl','image_url','url']);
  const brakeQuery=/тормоз|колод|гальм|brake|pad|lining|drum|handbrake|parking/i.test(String(query||''));
