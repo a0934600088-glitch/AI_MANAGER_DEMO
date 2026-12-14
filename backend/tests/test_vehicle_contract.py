@@ -75,7 +75,7 @@ class VehicleContractTests(unittest.TestCase):
         self.assertFalse(result["details_complete"])
         self.assertEqual(result["missing_fields"], [
             "production_year", "engine_type", "engine_code", "engine_displacement",
-            "power", "fuel_type", "cylinders_valves", "fuel_system", "transmission",
+            "power", "fuel_type", "cylinders", "valves", "fuel_system", "transmission",
             "body_type", "drive_type",
         ])
 
