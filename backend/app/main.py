@@ -130,6 +130,12 @@ class AnalyticsEventRequest(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class ConversationMessageRequest(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=100)
+    role: Literal["user", "assistant", "system"]
+    content: str = Field(min_length=1, max_length=12000)
+
+
 class TranslationRequest(BaseModel):
     texts: list[str] = Field(min_length=1, max_length=30)
     source: str = Field(default="auto", min_length=2, max_length=8)
@@ -430,6 +436,28 @@ async def analytics_event(
     return {"status": "recorded"}
 
 
+@app.post("/api/analytics/conversations/messages")
+async def analytics_conversation_message(
+    payload: ConversationMessageRequest,
+    request: Request,
+    x_conversation_id: str | None = Header(default=None, alias="X-Conversation-ID"),
+):
+    conversation_id = payload.conversation_id or x_conversation_id
+    if not conversation_id or not re.fullmatch(r"[A-Za-z0-9._:-]{1,100}", conversation_id):
+        raise HTTPException(status_code=422, detail="A valid conversation id is required.")
+    try:
+        await asyncio.to_thread(
+            analytics.store_conversation_message,
+            getattr(request.state, "tenant_id", "default"),
+            conversation_id, payload.role, payload.content,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Conversation storage is unavailable.") from exc
+    return {"status": "recorded"}
+
+
 @app.post("/api/admin/analytics/reset")
 async def admin_reset_analytics(user: dict = Depends(current_user)):
     auth.require_role(user, "super_admin")
@@ -473,6 +501,18 @@ async def admin_conversations(days: int = 30, user: dict = Depends(current_user)
         return {"conversations": rows, "scope": "tenant:" + tenant_id}
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Analytics database is unavailable or not configured.") from exc
+
+
+@app.get("/api/admin/conversations/{conversation_id}")
+async def admin_conversation_detail(conversation_id: str, user: dict = Depends(current_user)):
+    auth.require_role(user, "super_admin", "shop_admin", "manager", "observer")
+    tenant_id = "default" if user["role"] == "super_admin" else str(user["tenant_id"])
+    try:
+        return await asyncio.to_thread(analytics.conversation_detail, conversation_id, tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid conversation id.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Conversation history is unavailable.") from exc
 
 
 
