@@ -43,7 +43,7 @@ test('translated display fields are not normalized a second time', () => {
     html,
     /response\?\.normalizedFields\s*&&\s*typeof response\.normalizedFields==='object'/
   );
-  assert.match(html, /showVehicle\(\{normalizedFields:displayVehicleFields\}\)/);
+  assert.match(html, /showVehicle\(\{normalizedFields:displayVehicleFields,vehicleDataComplete:d\?\.vehicle_data_complete!==false,missingFields:Array\.isArray\(d\?\.vehicle_missing_fields\)\?d\.vehicle_missing_fields:\[\]\}\)/);
 });
 
 test('release version is read from the canonical backend VERSION endpoint', () => {
