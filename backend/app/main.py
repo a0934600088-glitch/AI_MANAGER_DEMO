@@ -6,11 +6,12 @@ from collections import deque
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Literal
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
@@ -865,7 +866,7 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
             path = row.get("catalogPath") or row.get("path") or []
             schema = {**row, "groupId": identifier, "name": title, "title": title, "catalogPath": path}
             if image:
-                schema["img"] = image
+                schema["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
             if identifier:
                 schemas.append(schema)
         if mode == "groups":
@@ -911,6 +912,18 @@ def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any
         },
     }
     return vehicle
+
+
+@app.get("/api/catalog/v1/solocatalog/image", include_in_schema=False)
+async def solocatalog_image(path: str = Query(min_length=1, max_length=1800)):
+    if SOLOCATALOG_ADAPTER is None:
+        raise HTTPException(status_code=503, detail="SoloCatalog provider is not configured.")
+    try:
+        content, mime_type = await SOLOCATALOG_ADAPTER.fetch_catalogue_image(path)
+        return Response(content=content, media_type=mime_type, headers={"Cache-Control": "private, max-age=60"})
+    except SoloCatalogError as exc:
+        status = exc.status_code if exc.status_code and 400 <= exc.status_code < 500 else 502
+        raise HTTPException(status_code=status, detail={"provider": "solocatalog", "status": exc.code}) from exc
 
 
 @app.post("/api/catalog/v1/vehicles/decode")
