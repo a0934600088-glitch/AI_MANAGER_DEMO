@@ -240,44 +240,102 @@ async function searchCatalogForRequest(query){
  await lookup('parts',query);
 }
 
-function renderCatalogParts(result){
+function renderCatalogParts(result,query=pendingPartQuery||''){
  const payload=result?.parts??result;
  const groupRows=catalogRows(payload,['partGroups','part_groups']);
- const parts=groupRows.flatMap(group=>catalogRows(group?.parts,['parts','items','data','results']));
- const flatParts=parts.length?parts:catalogRows(payload,['parts','items','data','results','list']);
+ const nestedParts=groupRows.flatMap(group=>catalogRows(group?.parts,['parts','items','data','results']));
+ const flatParts=nestedParts.length?nestedParts:catalogRows(payload,['parts','items','data','results','list']);
  const imageUrl=typeof payload?.img==='string'?catalogImageUrl(payload.img):null;
  const positions=catalogRows(payload,['positions']);
  if(!imageUrl){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'missing_original_diagram'});add('Каталог вернул OE-позиции, но не вернул изображение схемы для этого VIN. Эти позиции не показываю как подтверждённый подбор. Запрос передан на дополнительную проверку.','bot','system');return}
- if(imageUrl){
-  const shell=document.createElement('div');shell.className='msg';
-  const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Оригинальная схема из OEM-каталога';shell.append(heading);
-  const controls=document.createElement('div');controls.style.cssText='display:flex;gap:7px;align-items:center;margin-top:8px';
-  const stage=document.createElement('div');stage.style.cssText='position:relative;width:100%;margin-top:8px;background:#fff;border-radius:8px;overflow:auto;max-height:70vh;touch-action:pan-x pan-y';
-  const canvas=document.createElement('div');canvas.style.cssText='position:relative;width:100%;transform-origin:top left;transition:transform .12s ease';
-  const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из OEM-каталога';img.style.cssText='display:block;width:100%;height:auto';img.onerror=()=>{stage.innerHTML='<div style="padding:18px;color:#8b1e1e">Не удалось загрузить оригинальную схему. Проверьте доступ каталога к изображению в журнале backend.</div>';};
-  const overlay=document.createElement('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';
-  canvas.append(img,overlay);stage.append(canvas);
-  let zoom=1;const zoomLabel=document.createElement('span');zoomLabel.className='muted';zoomLabel.textContent='100%';
-  const applyZoom=()=>{canvas.style.width=(100*zoom)+'%';canvas.style.transform='scale(1)';img.style.width='100%';zoomLabel.textContent=Math.round(zoom*100)+'%';stage.style.maxHeight=zoom>1?'70vh':'none'};
-  const zoomIn=document.createElement('button');zoomIn.type='button';zoomIn.className='secondary';zoomIn.textContent='+';zoomIn.setAttribute('aria-label','Увеличить схему');
-  const zoomOut=document.createElement('button');zoomOut.type='button';zoomOut.className='secondary';zoomOut.textContent='−';zoomOut.setAttribute('aria-label','Уменьшить схему');
-  const zoomReset=document.createElement('button');zoomReset.type='button';zoomReset.className='secondary';zoomReset.textContent='Сбросить';zoomReset.onclick=()=>{zoom=1;applyZoom()};
-  zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
-  controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);shell.append(controls,stage);
-  img.onload=()=>{overlay.innerHTML='';const w=img.naturalWidth||1,h=img.naturalHeight||1;positions.forEach(position=>{
+ if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
+ const norm=value=>String(value??'').normalize('NFKD').toLowerCase().replace(/[ё]/g,'е').replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();
+ const queryNorm=norm(query);const synonymMap={'аккумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['аккумулятор','аккумулятор','battery'],'battery':['battery','аккумулятор','аккумулятор']};const termGroups=queryNorm.split(/\s+/).filter(x=>x.length>1).map(term=>synonymMap[term]||[term]);
+ const partText=item=>norm([
+  catalogValue(item,['name','title','description','partName','part_name','text']),
+  catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']),
+  catalogValue(item,['dcode','d_code','code','notes','note','remark','remarks','comment'])
+ ].join(' '));
+ const matches=item=>termGroups.length>0&&termGroups.every(group=>group.some(term=>partText(item).includes(term)));
+ const matched=flatParts.filter(matches);
+ // If the provider's localized names do not match the search phrase, retain the provider result as primary.
+ const primary=matched.length?matched:flatParts;
+ const primarySet=new Set(primary);
+ const related=flatParts.filter(item=>!primarySet.has(item));
+ const partId=(item,index)=>String(item.id??item.partId??item.part_id??item.number??item.oeNumber??item.partNumber??index);
+ const callouts=item=>{
+  const values=[...(Array.isArray(item.callouts)?item.callouts:[]),...(Array.isArray(item.positionNumbers)?item.positionNumbers:[]),...(Array.isArray(item.position_numbers)?item.position_numbers:[])];
+  const single=catalogValue(item,['positionNumber','position_number','callout','position','figureNumber','figure_number']);
+  if(single)values.push(single);
+  return [...new Set(values.map(v=>String(typeof v==='object'?(v.number??v.position??v.id??''):v)).filter(Boolean))];
+ };
+ const quantity=item=>catalogValue(item,['quantity','qty','count','amount','requiredQuantity','required_quantity','perVehicle','per_vehicle'])||'—';
+ const partName=item=>catalogValue(item,['name','title','description','partName','part_name','text'])||'Деталь без названия';
+ const partNumber=item=>catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']);
+ const partNote=item=>catalogValue(item,['note','notes','remark','remarks','comment','application','applicability']);
+ const dcode=item=>catalogValue(item,['dcode','d_code','DCode','code']);
+ const shell=document.createElement('section');shell.className='msg';shell.style.cssText='width:min(100%,980px);max-width:980px;padding:12px';
+ const heading=document.createElement('div');heading.style.cssText='font-weight:800;font-size:16px;margin-bottom:4px';heading.textContent='Оригинальный каталог · '+(query||'выбранный узел');shell.append(heading);
+ const sub=document.createElement('div');sub.className='muted';sub.textContent='Количество указано поставщиком для данного автомобиля. Варианты исполнения не суммируются.';shell.append(sub);
+ const layout=document.createElement('div');layout.style.cssText='display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;margin-top:12px;align-items:start';
+ const diagramPanel=document.createElement('div');diagramPanel.style.cssText='min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:rgba(9,23,39,.65)';
+ const diagramTitle=document.createElement('div');diagramTitle.style.cssText='font-weight:700;margin-bottom:7px';diagramTitle.textContent='Оригинальная схема узла';diagramPanel.append(diagramTitle);
+ const controls=document.createElement('div');controls.style.cssText='display:flex;gap:7px;align-items:center;margin-bottom:8px';
+ const stage=document.createElement('div');stage.style.cssText='position:relative;width:100%;background:#fff;border-radius:8px;overflow:auto;max-height:62vh;touch-action:pan-x pan-y';
+ const canvas=document.createElement('div');canvas.style.cssText='position:relative;width:100%;transform-origin:top left';
+ const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из OEM-каталога';img.style.cssText='display:block;width:100%;height:auto';img.onerror=()=>{stage.innerHTML='<div style="padding:18px;color:#8b1e1e">Не удалось загрузить оригинальную схему.</div>';};
+ const overlay=document.createElement('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';
+ canvas.append(img,overlay);stage.append(canvas);
+ let zoom=1;const zoomLabel=document.createElement('span');zoomLabel.className='muted';zoomLabel.textContent='100%';
+ const applyZoom=()=>{canvas.style.width=(100*zoom)+'%';img.style.width='100%';zoomLabel.textContent=Math.round(zoom*100)+'%';};
+ const zoomIn=document.createElement('button');zoomIn.type='button';zoomIn.className='secondary';zoomIn.textContent='+';zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};
+ const zoomOut=document.createElement('button');zoomOut.type='button';zoomOut.className='secondary';zoomOut.textContent='−';zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
+ const zoomReset=document.createElement('button');zoomReset.type='button';zoomReset.className='secondary';zoomReset.textContent='Сброс';zoomReset.onclick=()=>{zoom=1;applyZoom()};
+ controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);diagramPanel.append(controls,stage);
+ const listPanel=document.createElement('div');listPanel.style.cssText='min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:rgba(9,23,39,.65)';
+ const primaryTitle=document.createElement('div');primaryTitle.style.cssText='font-weight:800;margin-bottom:7px';primaryTitle.textContent='Найденная деталь';listPanel.append(primaryTitle);
+ const rowMap=new Map(),markerMap=new Map();const primaryIds=new Set(primary.map(item=>partId(item,flatParts.indexOf(item))));let selectedId='';
+ const selectPart=(id,scroll=true)=>{
+  selectedId=id;
+  rowMap.forEach((row,key)=>{row.style.outline=key===id?'2px solid var(--blue)':'none';row.style.background=key===id?'rgba(105,169,255,.16)':'rgba(25,42,61,.78)'});
+  markerMap.forEach((marker,key)=>{marker.style.background=key===id?'#58d6a2':(primaryIds.has(key)?'#f6d365':'#8b9aaa');marker.style.zIndex=key===id?'3':'2'});
+  const row=rowMap.get(id);if(row&&scroll)row.scrollIntoView({behavior:'smooth',block:'nearest'});
+ };
+ const makePartRow=(item,index,isPrimary)=>{
+  const id=partId(item,flatParts.indexOf(item)),row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;white-space:normal;margin:6px 0 0;padding:9px;border-radius:9px;background:rgba(25,42,61,.78);color:var(--text);border:1px solid var(--line)';
+  const name=document.createElement('div');name.style.cssText='font-weight:750';name.textContent=partName(item);row.append(name);
+  const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent=oe;row.append(n)}
+  const meta=document.createElement('div');meta.style.cssText='font-size:11px;color:var(--muted);margin-top:5px';meta.textContent='Количество для автомобиля: '+quantity(item)+' шт.'+(dcode(item)?' · D-code: '+dcode(item):'');row.append(meta);
+  if(partNote(item)){const note=document.createElement('div');note.style.cssText='font-size:11px;color:var(--muted);margin-top:4px;white-space:pre-wrap';note.textContent=partNote(item);row.append(note)}
+  row.onclick=()=>{selectPart(id,false);const refs=callouts(item);if(refs.length){const marker=markerMap.get(id);if(marker)marker.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'})}};
+  rowMap.set(id,row);return row;
+ };
+ primary.forEach((item,index)=>listPanel.append(makePartRow(item,index,true)));
+ if(related.length){
+  const details=document.createElement('details');details.style.cssText='margin-top:12px;border-top:1px solid var(--line);padding-top:10px';
+  const summary=document.createElement('summary');summary.style.cssText='cursor:pointer;font-weight:800;color:#9fc8f4';summary.textContent='Інші деталі вузла · '+related.length;details.append(summary);
+  const note=document.createElement('div');note.className='muted';note.style.marginTop='5px';note.textContent='Дополнительные позиции этого же узла. Нажмите на деталь, чтобы подсветить её выноску на схеме.';details.append(note);
+  related.forEach((item,index)=>details.append(makePartRow(item,index+primary.length,false)));
+  listPanel.append(details);
+ }
+ layout.append(diagramPanel,listPanel);shell.append(layout);
+ const responsive=document.createElement('style');responsive.textContent='@media(max-width:720px){.catalog-parts-layout{grid-template-columns:1fr!important}}';layout.classList.add('catalog-parts-layout');shell.append(responsive);
+ $('messages').append(shell);scrollEnd();
+ img.onload=()=>{
+  overlay.innerHTML='';const w=img.naturalWidth||1,h=img.naturalHeight||1;
+  positions.forEach(position=>{
    const coords=position.coordinates||position.coords;const hasBox=Array.isArray(coords)&&coords.length>=2;const hasPercent=Number.isFinite(Number(position.x))&&Number.isFinite(Number(position.y));if(!hasBox&&!hasPercent)return;
-   const marker=document.createElement('button');marker.type='button';marker.textContent=String(position.number??position.positionNumber??'');
+   const number=String(position.number??position.positionNumber??position.position_number??'');if(!number)return;
+   const marker=document.createElement('button');marker.type='button';marker.textContent=number;
    marker.style.cssText='position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:2px 5px;min-width:23px;border-radius:50%;font-size:10px;border:1px solid #111;background:#f6d365;color:#111;box-shadow:0 1px 4px #0009';
    marker.style.left=(hasPercent?Number(position.x)*100:(Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=(hasPercent?Number(position.y)*100:(Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
-   marker.onclick=()=>{const markerNumber=String(position.number??position.positionNumber??'');const part=flatParts.find(x=>{const refs=Array.isArray(x.callouts)?x.callouts.map(String):[];const single=String(x.positionNumber??x.position_number??x.callout??x.position??'');return refs.includes(markerNumber)||single===markerNumber});if(part){const number=catalogValue(part,['number','oeNumber','oe_number','partNumber','part_number','oemNumber','oem_number']);const name=catalogValue(part,['name','title','description','partName','part_name','text'])||'Деталь';add('Выбрана деталь: '+name+' · позиция '+(position.number??position.positionNumber)+(number?' · оригинальный номер '+number:''),'bot','good')}else add('Выбрана позиция '+(position.number??position.positionNumber)+'. Каталог не вернул для неё OE-номер в этом ответе.','bot','system')};
-   overlay.append(marker)
-  })};
-  elAppendImage(shell,stage);$('messages').append(shell)
- }else showImages(payload);
- if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
- const el=document.createElement('div');el.className='msg';const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Позиции оригинального каталога';el.append(heading);
- flatParts.forEach((item,index)=>{const line=document.createElement('button');line.type='button';line.className='secondary';line.style.cssText='display:block;width:100%;text-align:left;margin-top:6px;white-space:normal';const name=catalogValue(item,['name','title','description','partName','part_name','text'])||('Позиция '+(index+1));const oe=catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']);const calloutRefs=Array.isArray(item.callouts)?item.callouts.map(String).filter(Boolean):[];const callout=calloutRefs.length?calloutRefs.join(', '):catalogValue(item,['positionNumber','position_number','callout','position']);line.textContent=name+(callout?' · позиции '+callout:'')+(oe?' · OE '+oe:'');line.onclick=()=>add('Выбрана деталь: '+name+(callout?' · позиция '+callout:'')+(oe?' · оригинальный номер '+oe:''),'bot','good');el.append(line)});
- $('messages').append(el);scrollEnd()
+   const linked=flatParts.filter(item=>callouts(item).includes(number));
+   if(linked.length){const linkedIds=linked.map(item=>partId(item,flatParts.indexOf(item)));linkedIds.forEach(id=>markerMap.set(id,marker));marker.style.background=linkedIds.some(id=>primaryIds.has(id))?'#f6d365':'#8b9aaa';marker.onclick=()=>{linkedIds.forEach(id=>selectPart(id,false));const first=rowMap.get(linkedIds[0]);if(first)first.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+   else marker.onclick=()=>{marker.style.background='#58d6a2'};
+   overlay.append(marker);
+  });
+  // Only provider-supplied position-to-part references can link callouts. Never infer a callout from row order.
+ };
 }
 function elAppendImage(parent,child){parent.append(child)}
 function renderCatalogSchemas(result,query=pendingPartQuery){
@@ -383,7 +441,7 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
 
 }
 
-async function lookup(mode,q,groupId){if(!vin||!vehicleConfirmed){add('Сначала подтвердите VIN и данные автомобиля. До подтверждения поиск запчастей не запускается.');return}if(!catalogVerified){add('Для этого VIN не подтверждён OEM-каталог. Поиск деталей остановлен, чтобы не выдать несовместимую запчасть.');return}setBusy(true);try{const catalogQuery=window.AIManagerLanguage?window.AIManagerLanguage.expandQuery(q):q;const request={mode,vin,q:catalogQuery,lang:currentRequestLang};if(groupId!==undefined&&groupId!==null)request.group_id=groupId;const d=await api('/api/catalog/v1/lookup',request);if(d?.status==='ambiguous'){trackEvent('parts_selection_incomplete',{mode,reason:'ambiguous_vehicle'});add('Каталог вернул несколько вариантов. Выбор запчастей остановлен до уточнения автомобиля.','bot','system')}else if(mode==='groups'){const result=d.result||{};renderCatalogGroups(result)}else if(mode==='diagrams'||mode==='diagram'){renderCatalogSchemas(d.result||d)}else if(mode==='parts'){if(d.result?.schemas)renderCatalogSchemas(d.result,pendingPartQuery||q);else renderCatalogParts(d.result||d);pendingPartQuery=''}else{const fields=collectFields(d.result||d);const el=document.createElement('div');el.className='msg';el.textContent=Object.entries(fields).map(([k,v])=>fieldLabel(k)+': '+v).join('\\n');$('messages').append(el);scrollEnd()}}catch(e){trackEvent('parts_lookup_failed',{mode,status:e.status||0});const detail=e.payload?.detail;const providerStatus=detail&&typeof detail==='object'?detail.status:null;add(providerStatus==='not_configured'?'OEM-каталог не настроен на сервере. Запрос не был отправлен поставщику данных.':providerStatus==='authorization_error'?'Поставщик OEM-каталога отклонил API-ключ. Проверьте настройки доступа.':providerStatus==='access_denied'?'Поставщик OEM-каталога запретил доступ к каталогу или выбранному ресурсу.':providerStatus==='not_found'?'OEM-каталог не нашёл данные для этого запроса.':providerStatus==='rate_limited'?'Поставщик OEM-каталога ограничил частоту запросов. Повторите позже.':'Не удалось выполнить запрос к OEM-каталогу. Проверьте журнал backend; результат не подменялся демонстрационными данными.','bot','system')}finally{setBusy(false);refreshOps()}}
+async function lookup(mode,q,groupId){if(!vin||!vehicleConfirmed){add('Сначала подтвердите VIN и данные автомобиля. До подтверждения поиск запчастей не запускается.');return}if(!catalogVerified){add('Для этого VIN не подтверждён OEM-каталог. Поиск деталей остановлен, чтобы не выдать несовместимую запчасть.');return}setBusy(true);try{const catalogQuery=window.AIManagerLanguage?window.AIManagerLanguage.expandQuery(q):q;const request={mode,vin,q:catalogQuery,lang:currentRequestLang};if(groupId!==undefined&&groupId!==null)request.group_id=groupId;const d=await api('/api/catalog/v1/lookup',request);if(d?.status==='ambiguous'){trackEvent('parts_selection_incomplete',{mode,reason:'ambiguous_vehicle'});add('Каталог вернул несколько вариантов. Выбор запчастей остановлен до уточнения автомобиля.','bot','system')}else if(mode==='groups'){const result=d.result||{};renderCatalogGroups(result)}else if(mode==='diagrams'||mode==='diagram'){renderCatalogSchemas(d.result||d)}else if(mode==='parts'){if(d.result?.schemas)renderCatalogSchemas(d.result,pendingPartQuery||q);else renderCatalogParts(d.result||d,pendingPartQuery||q);pendingPartQuery=''}else{const fields=collectFields(d.result||d);const el=document.createElement('div');el.className='msg';el.textContent=Object.entries(fields).map(([k,v])=>fieldLabel(k)+': '+v).join('\\n');$('messages').append(el);scrollEnd()}}catch(e){trackEvent('parts_lookup_failed',{mode,status:e.status||0});const detail=e.payload?.detail;const providerStatus=detail&&typeof detail==='object'?detail.status:null;add(providerStatus==='not_configured'?'OEM-каталог не настроен на сервере. Запрос не был отправлен поставщику данных.':providerStatus==='authorization_error'?'Поставщик OEM-каталога отклонил API-ключ. Проверьте настройки доступа.':providerStatus==='access_denied'?'Поставщик OEM-каталога запретил доступ к каталогу или выбранному ресурсу.':providerStatus==='not_found'?'OEM-каталог не нашёл данные для этого запроса.':providerStatus==='rate_limited'?'Поставщик OEM-каталога ограничил частоту запросов. Повторите позже.':'Не удалось выполнить запрос к OEM-каталогу. Проверьте журнал backend; результат не подменялся демонстрационными данными.','bot','system')}finally{setBusy(false);refreshOps()}}
 async function send(){
  if(busy)return;
  const v=$('input').value.trim();if(!v&&!files.length)return;
