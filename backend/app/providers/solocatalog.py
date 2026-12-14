@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import httpx
 
@@ -83,15 +83,41 @@ class SoloCatalogAdapter:
                      diagram_id: str | None = None, lang: str = "en") -> dict:
         if mode == "groups":
             mode = "diagrams"
-        if mode == "parts":
+        if mode == "parts" and diagram_id:
+            # The VIN-scoped diagram list supplies an authenticated figure URL.
+            # Open that exact figure instead of guessing a model or catalogue node.
+            figures, _ = await self._request(
+                "POST", "/lookup", payload={"mode": "diagrams", "vin": vin, "lang": lang}
+            )
+            figure_rows = self._rows(figures)
+            selected = next((row for row in figure_rows if str(
+                row.get("figureNumber") or row.get("figure_number") or row.get("id") or row.get("diagramId")
+            ) == str(diagram_id)), None)
+            figure_url = selected.get("figureUrl") if isinstance(selected, dict) else None
+            if isinstance(figure_url, str):
+                parsed = urlparse(figure_url)
+                path = parsed.path
+                if parsed.scheme and (parsed.scheme != "https" or parsed.netloc not in {"solocatalog.com", "www.solocatalog.com"}):
+                    raise SoloCatalogError("invalid_figure_url", "Catalogue returned an untrusted figure URL.")
+                if not path.startswith("/api/v1/catalogue/") or ".." in path.split("/"):
+                    raise SoloCatalogError("invalid_figure_url", "Catalogue returned an invalid figure URL.")
+                data, headers = await self._request("GET", path.removeprefix("/api/v1"),
+                    params=dict(parse_qsl(parsed.query)))
+            else:
+                data, headers = await self._request("POST", "/lookup", payload={
+                    "mode": "diagram", "vin": vin, "diagram": str(diagram_id), "lang": lang
+                })
+        elif mode == "parts":
             payload = {"vin": vin, "q": (query or "")[:80], "lang": lang}
+            data, headers = await self._request("POST", "/lookup", payload=payload)
         elif mode == "diagrams":
             payload = {"mode": "diagrams", "vin": vin, "lang": lang}
+            data, headers = await self._request("POST", "/lookup", payload=payload)
         elif mode == "diagram":
             payload = {"mode": "diagram", "vin": vin, "diagram": str(diagram_id or ""), "lang": lang}
+            data, headers = await self._request("POST", "/lookup", payload=payload)
         else:
             raise SoloCatalogError("unsupported_mode", "Unsupported SoloCatalog lookup mode.")
-        data, headers = await self._request("POST", "/lookup", payload=payload)
         if not isinstance(data, dict):
             raise SoloCatalogError("invalid_response", "SoloCatalog lookup response is not an object.")
         result = dict(data)
@@ -114,7 +140,7 @@ class SoloCatalogAdapter:
             async with httpx.AsyncClient(timeout=httpx.Timeout(self._timeout, connect=5.0)) as client:
                 response = await client.get(
                     BASE_URL + safe_path.removeprefix("/api/v1"),
-                    params=dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(parsed.query)),
+                    params=dict(parse_qsl(parsed.query)),
                     headers={"Authorization": f"Bearer {self._key}", "Accept": "image/*"},
                 )
         except httpx.RequestError:
