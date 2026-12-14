@@ -250,7 +250,7 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
  if(!imageUrl){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'missing_original_diagram'});add('Каталог вернул OE-позиции, но не вернул изображение схемы для этого VIN. Эти позиции не показываю как подтверждённый подбор. Запрос передан на дополнительную проверку.','bot','system');return}
  if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
  const norm=value=>String(value??'').normalize('NFKD').toLowerCase().replace(/[ё]/g,'е').replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();
- const terms=norm(query).split(/\s+/).filter(x=>x.length>1);
+ const queryNorm=norm(query);const synonymMap={'аккумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['акумулятор','аккумулятор','battery'],'battery':['battery','аккумулятор','акумулятор']};const terms=[...new Set(queryNorm.split(/\s+/).filter(x=>x.length>1).flatMap(term=>synonymMap[term]||[term]))];
  const partText=item=>norm([
   catalogValue(item,['name','title','description','partName','part_name','text']),
   catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']),
@@ -294,15 +294,15 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
  controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);diagramPanel.append(controls,stage);
  const listPanel=document.createElement('div');listPanel.style.cssText='min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:rgba(9,23,39,.65)';
  const primaryTitle=document.createElement('div');primaryTitle.style.cssText='font-weight:800;margin-bottom:7px';primaryTitle.textContent='Найденная деталь';listPanel.append(primaryTitle);
- const rowMap=new Map(),markerMap=new Map();let selectedId='';
+ const rowMap=new Map(),markerMap=new Map();const primaryIds=new Set(primary.map(item=>partId(item,flatParts.indexOf(item))));let selectedId='';
  const selectPart=(id,scroll=true)=>{
   selectedId=id;
   rowMap.forEach((row,key)=>{row.style.outline=key===id?'2px solid var(--blue)':'none';row.style.background=key===id?'rgba(105,169,255,.16)':'rgba(25,42,61,.78)'});
-  markerMap.forEach((marker,key)=>{marker.style.background=key===id?'#58d6a2':'#f6d365';marker.style.zIndex=key===id?'3':'2'});
+  markerMap.forEach((marker,key)=>{marker.style.background=key===id?'#58d6a2':(primaryIds.has(key)?'#f6d365':'#8b9aaa');marker.style.zIndex=key===id?'3':'2'});
   const row=rowMap.get(id);if(row&&scroll)row.scrollIntoView({behavior:'smooth',block:'nearest'});
  };
  const makePartRow=(item,index,isPrimary)=>{
-  const id=partId(item,index),row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;white-space:normal;margin:6px 0 0;padding:9px;border-radius:9px;background:rgba(25,42,61,.78);color:var(--text);border:1px solid var(--line)';
+  const id=partId(item,flatParts.indexOf(item)),row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;white-space:normal;margin:6px 0 0;padding:9px;border-radius:9px;background:rgba(25,42,61,.78);color:var(--text);border:1px solid var(--line)';
   const name=document.createElement('div');name.style.cssText='font-weight:750';name.textContent=partName(item);row.append(name);
   const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent=oe;row.append(n)}
   const meta=document.createElement('div');meta.style.cssText='font-size:11px;color:var(--muted);margin-top:5px';meta.textContent='Количество для автомобиля: '+quantity(item)+' шт.'+(dcode(item)?' · D-code: '+dcode(item):'');row.append(meta);
@@ -330,7 +330,7 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
    marker.style.cssText='position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:2px 5px;min-width:23px;border-radius:50%;font-size:10px;border:1px solid #111;background:#f6d365;color:#111;box-shadow:0 1px 4px #0009';
    marker.style.left=(hasPercent?Number(position.x)*100:(Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=(hasPercent?Number(position.y)*100:(Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
    const linked=flatParts.find((item,index)=>callouts(item).includes(number));
-   if(linked){const linkedIndex=flatParts.indexOf(linked);const id=partId(linked,linkedIndex);markerMap.set(id,marker);marker.onclick=()=>selectPart(id,true)}
+   if(linked){const linkedIndex=flatParts.indexOf(linked);const id=partId(linked,linkedIndex);markerMap.set(id,marker);marker.style.background=primaryIds.has(id)?'#f6d365':'#8b9aaa';marker.onclick=()=>selectPart(id,true)}
    else marker.onclick=()=>{marker.style.background='#58d6a2'};
    overlay.append(marker);
   });
