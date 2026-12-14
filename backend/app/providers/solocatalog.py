@@ -65,6 +65,21 @@ class SoloCatalogAdapter:
         headers = {key.lower(): value for key, value in response.headers.items()}
         return data, headers
 
+    @staticmethod
+    def _rows(payload: Any) -> list[dict[str, Any]]:
+        if isinstance(payload, list):
+            return [row for row in payload if isinstance(row, dict)]
+        if isinstance(payload, dict):
+            for key in ("diagrams", "figures", "schemas", "items", "results", "data", "list", "parts"):
+                value = payload.get(key)
+                if isinstance(value, list):
+                    return [row for row in value if isinstance(row, dict)]
+                if isinstance(value, dict):
+                    rows = SoloCatalogAdapter._rows(value)
+                    if rows:
+                        return rows
+        return []
+
     async def decode(self, vin: str, lang: str = "en") -> dict:
         data, headers = await self._request("POST", "/vin/decode",
             payload={"vin": vin, "lang": lang if lang in {"en", "ru", "uk"} else "en"})
