@@ -174,9 +174,6 @@ class TradesoftPartsCatalogsAdapter:
                 detail_params: dict[str, Any] = {}
                 if criteria not in (None, ""):
                     detail_params["criteria"] = criteria
-            else:
-                vehicle["vehicle_details_status"] = "not_requested"
-                vehicle["vehicle_details_error"] = "missing_catalog_identity"
                 try:
                     details = await self._get(
                         f"/catalogs/{catalog_id}/cars2/{car_id}",
@@ -207,10 +204,11 @@ class TradesoftPartsCatalogsAdapter:
                     else:
                         vehicle["vehicle_details_status"] = "empty"
                 except TradesoftError as exc:
-                    # The base VIN identity remains valid; detailed enrichment is
-                    # explicitly marked unavailable and does not fabricate fields.
                     vehicle["vehicle_details_status"] = "unavailable"
                     vehicle["vehicle_details_error"] = exc.code
+            else:
+                vehicle["vehicle_details_status"] = "not_requested"
+                vehicle["vehicle_details_error"] = "missing_catalog_identity"
 
         async with self._lock:
             self._cache[cache_key] = (time.monotonic() + 86400, candidates)
