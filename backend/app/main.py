@@ -1211,6 +1211,18 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
         }) from exc
 
 
+
+@app.get("/api/catalog/v1/tradesoft/image", include_in_schema=False)
+async def tradesoft_catalogue_image(url: str = Query(min_length=1, max_length=1800)):
+    adapter = _require_tradesoft()
+    try:
+        content, mime_type = await adapter.fetch_image(url)
+        return Response(content=content, media_type=mime_type, headers={"Cache-Control": "private, max-age=60"})
+    except TradesoftError as exc:
+        status = exc.status_code if exc.status_code and 400 <= exc.status_code < 500 else 502
+        raise HTTPException(status_code=status, detail={"provider": "tradesoft_parts_catalogs", "status": exc.code}) from exc
+
+
 @app.post("/api/catalog/v1/lookup")
 async def catalogue_lookup(payload: LookupRequest, request: Request):
     if payload.mode != "models" and not payload.vin:
