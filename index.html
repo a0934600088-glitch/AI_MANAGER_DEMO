@@ -91,7 +91,7 @@ $('refreshBtn').onclick=()=>{
 };
 
 function scrollEnd(){const m=$('messages');m.scrollTop=m.scrollHeight}
-function add(text,who='bot',cls=''){const el=document.createElement('div');el.className='msg '+(who==='user'?'user ':'')+cls;el.textContent=text;$('messages').append(el);scrollEnd();return el}
+function add(text,who='bot',cls=''){const el=document.createElement('div');el.className='msg '+(who==='user'?'user ':'')+cls;el.textContent=text;const saved=String(text||'').trim();if(saved){fetch(API+'/api/analytics/conversations/messages',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Conversation-ID':conversationId,...tenantHeaders()},body:JSON.stringify({conversation_id:conversationId,role:who==='user'?'user':(who==='system'?'system':'assistant'),content:saved.slice(0,12000)})}).catch(()=>{});}$('messages').append(el);scrollEnd();return el}
 function addJson(title,data){const el=document.createElement('div');el.className='msg';const h=document.createElement('b');h.textContent=title;el.append(h);const pre=document.createElement('pre');pre.className='json';pre.textContent=JSON.stringify(data,null,2);el.append(pre);$('messages').append(el);scrollEnd()}
 function fieldLabel(key){
  const labels={
