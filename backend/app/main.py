@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
+from app.providers.solocatalog import SoloCatalogAdapter, SoloCatalogError
 from app import auth, finance, oem_catalog, oem_client
 from app.oem_api import router as oem_api_router
 
@@ -32,6 +33,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 admin_auth = HTTPBasic(auto_error=False)
 bearer_auth = HTTPBearer(auto_error=False)
 TRADESOFT_ADAPTER = TradesoftPartsCatalogsAdapter(TRADESOFT_API_TOKEN, timeout_seconds=TIMEOUT_SECONDS) if TRADESOFT_ENABLED else None
+SOLOCATALOG_ADAPTER = SoloCatalogAdapter.from_environment()
 app = FastAPI(
     title="AI Manager Catalog API",
     version=APP_VERSION,
@@ -575,38 +577,33 @@ async def providers():
         os.getenv("OEM_CATALOG_API_URL", "").strip()
         and len(os.getenv("OEM_SERVICE_API_KEY", "").strip()) >= 32
     )
+    solocatalog_enabled = SOLOCATALOG_ADAPTER is not None
     providers_list = []
     if internal_enabled:
         providers_list.append({
-            "id": "intelligent_catalogue",
-            "name": "Intelligent Catalogue",
-            "kind": "internal_oem_catalogue",
-            "enabled": True,
-            "capabilities": [
-                "vin_decode", "vehicle_catalogue", "group_navigation",
-                "schemas", "oem_parts", "diagram_callouts",
-            ],
+            "id": "intelligent_catalogue", "name": "Intelligent Catalogue",
+            "kind": "internal_oem_catalogue", "enabled": True,
+            "capabilities": ["vin_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
             "authentication": "Private backend service key",
         })
     providers_list.append({
-        "id": "tradesoft_parts_catalogs",
-        "name": "TradeSoft OEM Parts.Catalogs",
-        "kind": "oem_parts_catalog",
-        "enabled": TRADESOFT_ENABLED,
-        "capabilities": [
-            "vin_decode", "frame_decode", "vehicle_catalogue",
-            "group_navigation", "schemas", "oem_parts", "diagram_callouts",
-        ],
+        "id": "solocatalog", "name": "SoloCatalog OEM API",
+        "kind": "oem_parts_catalog", "enabled": solocatalog_enabled,
+        "capabilities": ["vin_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
+        "authentication": "Server-side API key; 100 free trial requests",
+    })
+    providers_list.append({
+        "id": "tradesoft_parts_catalogs", "name": "TradeSoft OEM Parts.Catalogs",
+        "kind": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED,
+        "capabilities": ["vin_decode", "frame_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
         "authentication": "Server-side API key",
     })
-    primary = (
-        "intelligent_catalogue" if internal_enabled
-        else "tradesoft_parts_catalogs" if TRADESOFT_ENABLED
-        else None
-    )
+    primary = ("intelligent_catalogue" if internal_enabled else
+               "solocatalog" if solocatalog_enabled else
+               "tradesoft_parts_catalogs" if TRADESOFT_ENABLED else None)
     return {
-        "limit": 2,
-        "configured": int(internal_enabled or TRADESOFT_ENABLED),
+        "limit": 3,
+        "configured": int(internal_enabled or solocatalog_enabled or TRADESOFT_ENABLED),
         "primary_provider": primary,
         "providers": providers_list,
     }
@@ -813,6 +810,73 @@ async def _catalog_event(provider: str, route: str, mode: str, status_code: int,
         pass
 
 
+def _normalize_solocatalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
+    mapped = {
+        "brand": record.get("manufacturer") or record.get("make") or "",
+        "model": record.get("model") or "",
+        "title": record.get("model") or "",
+        "productionDate": record.get("productionDate") or "",
+        "engineCode": record.get("engine") or "",
+        "region": record.get("catalogueRegion") or "",
+        "catalogueGroupCode": record.get("catalogueGroupCode") or "",
+        "figuresUrl": record.get("figuresUrl") or "",
+        "source": "solocatalog",
+    }
+    if record.get("year"):
+        mapped["modelYear"] = record["year"]
+    normalized = _normalize_tradesoft_vehicle(mapped)
+    normalized["catalogueRegion"] = mapped["region"]
+    normalized["catalogueGroupCode"] = mapped["catalogueGroupCode"]
+    normalized["figuresUrl"] = mapped["figuresUrl"]
+    normalized["provider"] = "solocatalog"
+    normalized["catalogId"] = mapped["region"]
+    normalized["carId"] = mapped["catalogueGroupCode"]
+    return normalized
+
+
+def _solo_rows(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return [row for row in value if isinstance(row, dict)]
+    if isinstance(value, dict):
+        for key in ("schemas", "diagrams", "figures", "items", "results", "data", "list", "parts"):
+            candidate = value.get(key)
+            if isinstance(candidate, list):
+                return [row for row in candidate if isinstance(row, dict)]
+            if isinstance(candidate, dict):
+                rows = _solo_rows(candidate)
+                if rows:
+                    return rows
+        for candidate in value.values():
+            if isinstance(candidate, (dict, list)):
+                rows = _solo_rows(candidate)
+                if rows:
+                    return rows
+    return []
+
+
+def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str, Any]:
+    rows = _solo_rows(record)
+    if mode in {"groups", "diagrams", "diagram"}:
+        schemas = []
+        for row in rows:
+            identifier = _first_vehicle_text(row, "id", "figureNumber", "figure_number", "diagramId", "diagram_id", "groupId", "group_id")
+            title = _first_vehicle_text(row, "title", "name", "description", "figureName", "figure_name") or "Original catalogue diagram"
+            image = _first_vehicle_text(row, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image")
+            path = row.get("catalogPath") or row.get("path") or []
+            schema = {**row, "groupId": identifier, "name": title, "title": title, "catalogPath": path}
+            if image:
+                schema["img"] = image
+            if identifier:
+                schemas.append(schema)
+        if mode == "groups":
+            return {"groups": {"items": [
+                {"groupId": item["groupId"], "name": item["name"], "hasParts": True, "hasSubgroups": False}
+                for item in schemas
+            ]}}
+        return {"schemas": {"list": schemas}, "provider": "solocatalog"}
+    return record
+
+
 def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
     manufacturer = record.get("manufacturer") or ""
     model = record.get("model") or ""
@@ -878,6 +942,28 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
                 }
         except Exception as internal_exc:
             trace("VIN decode", "intelligent_catalogue", "fallback", type(internal_exc).__name__)
+        if SOLOCATALOG_ADAPTER is not None:
+            try:
+                solo_record = await SOLOCATALOG_ADAPTER.decode(vin, payload.lang)
+                vehicle = _normalize_solocatalog_vehicle(solo_record)
+                if vehicle.get("catalogueGroupCode"):
+                    elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                    completeness = _vehicle_completeness(vehicle)
+                    await _catalog_event("solocatalog", "/api/catalog/v1/vehicles/decode", "vin_decode", 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                    trace("VIN decode", "solocatalog", "success", "SoloCatalog VIN decode completed", {
+                        "catalogue_group_available": True, "vehicle_data_complete": completeness["details_complete"],
+                    })
+                    return {
+                        "vin": vin, "status": "success", "vehicle": vehicle,
+                        "vehicle_identity_complete": completeness["identity_complete"],
+                        "vehicle_data_complete": completeness["details_complete"],
+                        "vehicle_missing_fields": completeness["missing_fields"],
+                        "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
+                        "is_oem_catalog_verified": True, "source": "solocatalog",
+                    }
+                trace("VIN decode", "solocatalog", "not_found", "SoloCatalog did not return a catalogue group for this VIN")
+            except SoloCatalogError as solo_exc:
+                trace("VIN decode", "solocatalog", "fallback", solo_exc.code)
         adapter = _require_tradesoft()
         rows = await adapter.decode(vin, "vin", payload.lang)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
@@ -968,6 +1054,29 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
             trace("OEM catalogue lookup", "intelligent_catalogue", "fallback", type(internal_exc).__name__, {
                 "mode": payload.mode,
             })
+        if SOLOCATALOG_ADAPTER is not None:
+            try:
+                solo_mode = "diagrams" if payload.mode == "groups" else payload.mode
+                solo_result = await SOLOCATALOG_ADAPTER.lookup(
+                    vin or "", solo_mode, payload.q,
+                    str(payload.group_id) if payload.group_id is not None else None,
+                    payload.lang,
+                )
+                result = _normalize_solocatalog_lookup(solo_result, payload.mode)
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                await _catalog_event("solocatalog", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("OEM catalogue lookup", "solocatalog", "success", "SoloCatalog OEM lookup completed", {
+                    "mode": payload.mode, "rows": len(_solo_rows(solo_result)),
+                })
+                return {
+                    "status": "success", "mode": payload.mode, "vin": vin,
+                    "source": "solocatalog", "result": result,
+                    "catalog_results": [{"provider": "solocatalog", "status": "success", "result": result, "elapsed_ms": elapsed}],
+                    "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
+                    "is_demo_data": False,
+                }
+            except SoloCatalogError as solo_exc:
+                trace("OEM catalogue lookup", "solocatalog", "fallback", solo_exc.code, {"mode": payload.mode})
         adapter = _require_tradesoft()
         result = await adapter.lookup(vin or "", payload.mode, payload.q, payload.lang, payload.group_id)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
