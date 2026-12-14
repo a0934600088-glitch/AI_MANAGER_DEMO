@@ -856,6 +856,61 @@ def _solo_rows(value: Any) -> list[dict[str, Any]]:
     return []
 
 
+def _first_solocatalog_image(value: Any) -> str | None:
+    """Find the actual image asset even when the provider nests it under figure/diagram."""
+    image_keys = {
+        "imageurl", "image_url", "image", "img", "figureimage", "figure_image",
+        "figureimageurl", "figure_image_url", "diagramimageurl", "diagram_image_url",
+        "imagepath", "image_path",
+    }
+    url_keys = ("url", "src", "href", "path", "imageUrl", "image_url")
+    seen: set[int] = set()
+
+    def walk(node: Any) -> str | None:
+        if not isinstance(node, (dict, list)) or id(node) in seen:
+            return None
+        seen.add(id(node))
+        if isinstance(node, dict):
+            for key, item in node.items():
+                if str(key).lower() in image_keys:
+                    if isinstance(item, str) and item.strip():
+                        return item.strip()
+                    if isinstance(item, dict):
+                        for url_key in url_keys:
+                            candidate = item.get(url_key)
+                            if isinstance(candidate, str) and candidate.strip():
+                                return candidate.strip()
+                        nested = walk(item)
+                        if nested:
+                            return nested
+                    if isinstance(item, list):
+                        nested = walk(item)
+                        if nested:
+                            return nested
+            for item in node.values():
+                nested = walk(item)
+                if nested:
+                    return nested
+        else:
+            for item in node:
+                nested = walk(item)
+                if nested:
+                    return nested
+        return None
+
+    return walk(value)
+
+
+def _unique_position_key(position: dict[str, Any]) -> tuple[str, str]:
+    number = str(position.get("number") or "")
+    coordinates = position.get("coordinates")
+    if isinstance(coordinates, (list, tuple)):
+        location = ",".join(str(item) for item in coordinates)
+    else:
+        location = f"{position.get('x', '')},{position.get('y', '')}"
+    return number, location
+
+
 def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str, Any]:
     rows = _solo_rows(record)
     if mode in {"groups", "diagrams", "diagram"}:
@@ -863,7 +918,7 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
         for row in rows:
             identifier = _first_vehicle_text(row, "id", "figureNumber", "figure_number", "diagramId", "diagram_id", "groupId", "group_id")
             title = _first_vehicle_text(row, "title", "name", "description", "figureName", "figure_name") or "Original catalogue diagram"
-            image = _first_vehicle_text(row, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image")
+            image = _first_solocatalog_image(row)
             path = row.get("catalogPath") or row.get("path") or []
             schema = {**row, "groupId": identifier, "name": title, "title": title, "catalogPath": path}
             if image:
@@ -877,28 +932,50 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
             ]}}
         return {"schemas": {"list": schemas}, "provider": "solocatalog"}
     if mode == "parts":
-        parts = []
-        positions = []
+        parts: list[dict[str, Any]] = []
+        parts_by_number: dict[str, dict[str, Any]] = {}
+        positions: list[dict[str, Any]] = []
+        position_keys: set[tuple[str, str]] = set()
+
+        def add_position(position: dict[str, Any]) -> None:
+            key = _unique_position_key(position)
+            if key not in position_keys:
+                position_keys.add(key)
+                positions.append(position)
+
         for row in rows:
             number = _first_vehicle_text(row, "oemNumber", "oem_number", "partNumber", "part_number", "oeNumber", "number", "article")
             callout = _first_vehicle_text(row, "callout", "position", "positionNumber", "position_number", "figureItemNumber", "itemNumber")
             description = _first_vehicle_text(row, "description", "name", "title", "partName", "part_name") or ""
-            part = {**row, "oeNumber": number or "", "callout": callout or "", "description": description}
-            parts.append(part)
+            normalized_number = re.sub(r"[^A-Z0-9]", "", (number or "").upper())
+            part = parts_by_number.get(normalized_number) if normalized_number else None
+            if part is None:
+                part = {**row, "oeNumber": number or "", "callout": callout or "", "callouts": [], "description": description}
+                parts.append(part)
+                if normalized_number:
+                    parts_by_number[normalized_number] = part
+            elif not part.get("description") and description:
+                part["description"] = description
+            if callout and callout not in part["callouts"]:
+                part["callouts"].append(callout)
+            if not part.get("callout") and callout:
+                part["callout"] = callout
+
             x = row.get("x_percent", row.get("xPercent", row.get("x")))
             y = row.get("y_percent", row.get("yPercent", row.get("y")))
             coordinates = row.get("coordinates") or row.get("coords")
             if callout and isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
-                positions.append({"number": callout, "coordinates": list(coordinates)})
+                add_position({"number": callout, "coordinates": list(coordinates)})
             elif callout and x is not None and y is not None:
                 try:
                     xf, yf = float(x), float(y)
                     if xf > 1: xf /= 100.0
                     if yf > 1: yf /= 100.0
                     if 0 <= xf <= 1 and 0 <= yf <= 1:
-                        positions.append({"number": callout, "x": xf, "y": yf})
+                        add_position({"number": callout, "x": xf, "y": yf})
                 except (TypeError, ValueError):
                     pass
+
         callouts = record.get("callouts") or record.get("positions")
         if isinstance(callouts, list):
             for row in callouts:
@@ -911,17 +988,17 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
                 if not callout:
                     continue
                 if isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
-                    positions.append({"number": callout, "coordinates": list(coordinates)})
+                    add_position({"number": callout, "coordinates": list(coordinates)})
                 elif x is not None and y is not None:
                     try:
                         xf, yf = float(x), float(y)
                         if xf > 1: xf /= 100.0
                         if yf > 1: yf /= 100.0
                         if 0 <= xf <= 1 and 0 <= yf <= 1:
-                            positions.append({"number": callout, "x": xf, "y": yf})
+                            add_position({"number": callout, "x": xf, "y": yf})
                     except (TypeError, ValueError):
                         pass
-        image = _first_vehicle_text(record, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image", "figureImageUrl", "figure_image_url", "diagramImageUrl", "diagram_image_url")
+        image = _first_solocatalog_image(record)
         result = {"partGroups": [{"parts": parts}], "positions": positions, "provider": "solocatalog"}
         if image:
             result["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
