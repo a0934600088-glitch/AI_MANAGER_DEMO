@@ -247,7 +247,7 @@ function renderCatalogParts(result){
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:7px;align-items:center;margin-top:8px';
   const stage=document.createElement('div');stage.style.cssText='position:relative;width:100%;margin-top:8px;background:#fff;border-radius:8px;overflow:auto;max-height:70vh;touch-action:pan-x pan-y';
   const canvas=document.createElement('div');canvas.style.cssText='position:relative;width:100%;transform-origin:top left;transition:transform .12s ease';
-  const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из TradeSoft';img.style.cssText='display:block;width:100%;height:auto';
+  const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из OEM-каталога';img.style.cssText='display:block;width:100%;height:auto';
   const overlay=document.createElement('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';
   canvas.append(img,overlay);stage.append(canvas);
   let zoom=1;const zoomLabel=document.createElement('span');zoomLabel.className='muted';zoomLabel.textContent='100%';
@@ -354,7 +354,7 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
   candidates.push({schema,id,image,pathText,detail,title,index});
  });
  if(!candidates.length){
-  add('TradeSoft вернул схемы без подтверждённых идентификаторов узлов. Открывать такие схемы небезопасно. Запрос передан на дополнительную проверку.','bot','system');return;
+  add('OEM-каталог вернул схемы без подтверждённых идентификаторов узлов. Открывать такие схемы небезопасно. Запрос передан на дополнительную проверку.','bot','system');return;
  }
  const el=document.createElement('div');el.className='msg';
  const heading=document.createElement('div');heading.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';
