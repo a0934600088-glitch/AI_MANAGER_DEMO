@@ -36,9 +36,9 @@ class SoloCatalogIntegrationTests(unittest.TestCase):
             "figure": {
                 "image": {"url": "/api/v1/catalogue/epc/EU/123456/figures/42/image?vin=WVWZZZAUZJP594600"},
                 "parts": [
-                    {"partNumber": "5Q0-698-151", "callout": "1", "description": "Brake pad set"},
-                    {"partNumber": "5Q0698151", "callout": "2", "description": "Brake pad set"},
-                    {"partNumber": "1K0615301", "callout": "3", "description": "Brake disc"},
+                    {"partNumber": "5Q0-698-151", "callout": "1", "x": 20, "y": 30, "description": "Brake pad set"},
+                    {"partNumber": "5Q0698151", "callout": "2", "x": 40, "y": 50, "description": "Brake pad set"},
+                    {"partNumber": "1K0615301", "callout": "3", "x": 60, "y": 70, "description": "Brake disc"},
                 ],
             }
         }

@@ -250,7 +250,7 @@ test('brake categories are assigned by backend from VIN catalogue labels, parkin
 test('brake category card shows one thumbnail and hides TradeSoft subgroup names', () => {
  const start=html.indexOf('function renderCatalogSchemas('),end=html.indexOf('\n\nasync function lookup(',start);
  const renderer=html.slice(start,end);
- assert.match(renderer,/img\.src=String\(image\)/);
+ assert.match(renderer,/img\.src=catalogImageUrl\(image\)/);
  assert.match(renderer,/title\.textContent=category\.title/);
  assert.match(renderer,/hint\.textContent=category\.hint/);
  assert.match(renderer,/rows\.map\(\(schema,index\)=>\(\{schema,index,score:scoreSchema\(schema\)\}\)\)/);

@@ -124,6 +124,17 @@ def record_event(event_type: str, *, tenant_id: str = "default", conversation_id
               status_code, safe_duration, json.dumps(safe_meta, ensure_ascii=False)))
 
 
+def clear_events(tenant_id: str = "default") -> int:
+    """Clear only the selected tenant's analytics events; preserve users, finance and catalogue data."""
+    ensure_schema()
+    with _connect() as conn:
+        cursor = conn.execute(
+            "DELETE FROM ai_manager_analytics_events WHERE tenant_id = %s",
+            (str(tenant_id),),
+        )
+        return max(0, int(cursor.rowcount or 0))
+
+
 def dashboard_summary(days: int = 30, tenant_id: str = "default") -> dict:
     ensure_schema()
     with _connect() as conn:

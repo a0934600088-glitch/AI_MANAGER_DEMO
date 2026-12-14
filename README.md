@@ -1,4 +1,4 @@
-# AI_MANAGER_DEMO — AI Manager 2.4.37
+# AI_MANAGER_DEMO — AI Manager 2.4.45
 
 Live test release: FastAPI serves the customer messenger and exposes the OEM catalogue integration. The separate `admin.html` page provides a protected administrator analytics console.
 
@@ -15,8 +15,9 @@ Live test release: FastAPI serves the customer messenger and exposes the OEM cat
 Each shop is provisioned with its own public tenant key and HTTPS domain allowlist. Set `window.AI_MANAGER_TENANT_KEY = '...'` before the widget application script loads. Customer analytics and catalogue request telemetry are assigned to the tenant on the server. The public key is an identifier for public event attribution, not an authentication credential for private APIs. Set `TENANT_CORS_ENABLED=true` on the API service when the widget is embedded on external HTTPS shop domains.
 
 ## Catalogue integration
-- **TradeSoft OEM Parts.Catalogs** — the sole OEM source configured by the application for VIN identification, vehicle catalogue lookup, original diagrams, OE numbers and callout positions. It is enabled only when TRADESOFT_ENABLED=true and a valid server-side TRADESOFT_API_TOKEN is present in Railway.
-- **NHTSA vPIC and SoloCatalog** — not used as fallback providers in this release.
+- **SoloCatalog OEM API** — configured VIN-specific provider for vehicle identification, factory diagrams, OE numbers and callout positions. It is enabled only when SOLOCATALOG_ENABLED=true and a valid server-side SOLOCATALOG_API_KEY is present in Railway.
+- **TradeSoft OEM Parts.Catalogs** — optional secondary provider, enabled only when TRADESOFT_ENABLED=true and a valid server-side TRADESOFT_API_TOKEN is present in Railway.
+- Provider configuration is exposed to the administrator console through `/api/catalog/v1/providers`; an enabled flag means configured, not that a live catalogue request has succeeded.
 - **Parts-Info** — its key is not used by this backend; store assortment, prices and stock remain a separate CRM responsibility.
 
 ## Vehicle identification
@@ -51,3 +52,9 @@ The backend serves the messenger at / and API docs at /docs. Provider and admini
 - Brake-only front/rear/drum/parking classification remains isolated to brake searches.
 - The terminology engine distinguishes engine pistons, piston rings, brake-caliper pistons and parking-brake shoes; it does not treat these as interchangeable parts.
 - Expanded query length is bounded and the backend trace records the bounded part query for troubleshooting. Compatibility, OE numbers, stock and prices continue to come only from authoritative catalogue/CRM sources.
+
+
+## AI Manager 2.4.45 — administrator and mobile catalogue controls
+- The administrator integrations view reports the configured OEM providers from the live provider endpoint, including SoloCatalog.
+- The customer messenger exposes a compact OEM shortcut in the mobile header; it requires a confirmed VIN and then focuses the part request input.
+- Super administrators can reset the `default` demo tenant's persisted analytics events and in-memory backend traces. Finance, users, tenants, OEM catalogue records, credentials and other tenant analytics are preserved.
