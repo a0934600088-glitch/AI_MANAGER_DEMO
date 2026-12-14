@@ -116,6 +116,48 @@ pre,code{white-space:pre-wrap;overflow-wrap:anywhere}
  .login-card{padding:16px}
 }
 
+
+/* OEM catalogue: dedicated narrow-screen layout */
+#view-oem{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+#view-oem>*{width:100%;max-width:100%;min-width:0}
+#view-oem .panel,#view-oem .card{min-width:0;max-width:100%}
+#view-oem #oemSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0}
+#view-oem #oemSummary>.card{min-width:0;overflow-wrap:anywhere}
+#view-oem .oem-brand-head,#view-oem .oem-brand-name{min-width:0;overflow-wrap:anywhere}
+#view-oem .oem-coverage-row{grid-template-columns:minmax(0,82px) minmax(0,1fr) 34px}
+#view-oem .oem-track{min-width:0}
+#view-oem #oemBrandSearch{display:block;width:100%;max-width:260px;min-width:0}
+#view-oem .oem-filters{max-width:100%;min-width:0}
+#view-oem .oem-brands{width:100%;min-width:0}
+#view-oem>.columns{width:100%;min-width:0}
+@media(max-width:1100px){
+ #view-oem #oemSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view-oem .oem-brands{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ #view-oem{padding:0}
+ #view-oem>.panel{padding:11px}
+ #view-oem #oemSummary{grid-template-columns:minmax(0,1fr);gap:8px;margin:9px 0}
+ #view-oem #oemSummary>.card{width:100%;padding:12px}
+ #view-oem #oemSummary .metric{font-size:21px;white-space:normal;overflow-wrap:anywhere}
+ #view-oem .oem-brands{grid-template-columns:minmax(0,1fr);gap:8px}
+ #view-oem .oem-brand{width:100%;min-width:0;padding:11px}
+ #view-oem .oem-coverage-row{grid-template-columns:76px minmax(0,1fr) 32px;gap:6px}
+ #view-oem .oem-filters{display:flex;flex-wrap:wrap;overflow:visible;gap:6px}
+ #view-oem .oem-filters button{flex:1 1 calc(50% - 6px);min-width:0;padding:8px 6px;font-size:12px;white-space:normal}
+ #view-oem .oem-brands+.columns,
+ #view-oem>.columns{grid-template-columns:minmax(0,1fr)!important}
+ #view-oem .panel>div[style*="justify-content:space-between"]{display:flex!important;flex-direction:column;align-items:stretch!important;gap:8px!important}
+ #view-oem #oemBrandSearch{width:100%;max-width:none!important}
+ #view-oem .oem-legend{gap:12px}
+ #view-oem .oem-legend>div{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:360px){
+ #view-oem #oemSummary{grid-template-columns:minmax(0,1fr)}
+ #view-oem .oem-filters button{flex-basis:100%}
+ #view-oem .oem-coverage-row{grid-template-columns:68px minmax(0,1fr) 30px;font-size:10px}
+}
+
 </style>
 <script src="ui-language.js"></script>
 </head>
