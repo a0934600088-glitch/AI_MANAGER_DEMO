@@ -1,10 +1,10 @@
-# AI Manager — v2.4.29
+# AI Manager — v2.4.42
 
 FastAPI backend for the AI Manager test release. The provider chain is the internal verified Intelligent Catalogue first, SoloCatalog OEM API second when configured, and TradeSoft as the optional fallback. All provider credentials remain server-side.
 
 ## Active provider
 
-- **SoloCatalog OEM API** — optional VIN decoding, VIN-specific diagrams, OEM lookup and diagram image delivery. Requires `SOLOCATALOG_API_KEY`; the provider currently documents 100 one-time free API requests per account.
+- **SoloCatalog OEM API** — optional VIN decoding, VIN-scoped figures, OEM lookup and authenticated diagram image delivery. Requires `SOLOCATALOG_ENABLED=true` and `SOLOCATALOG_API_KEY`; the provider currently documents 100 one-time free API requests per account.
 - **TradeSoft OEM Parts.Catalogs** — optional VIN/FRAME lookup, vehicle-specific catalogue schemas, group navigation and OEM parts/diagram data.
 - **NHTSA vPIC / Wenmar Open** — VIN/specification-only sources; neither supplies factory EPC diagrams and neither is treated as an OEM parts provider.
 - **Parts-Info** — not called by this backend.
@@ -29,8 +29,8 @@ The backend preserves the provider's `catalogId`, `carId` and `criteria` values.
 
 - `GET /health` — backend process health and active provider state; does not prove upstream reachability.
 - `GET /api/catalog/v1/providers` — configured provider state.
-- `POST /api/catalog/v1/vehicles/decode` — internal catalogue first, then SoloCatalog when keyed, then TradeSoft.
-- `POST /api/catalog/v1/lookup` — `groups`, `diagrams`, `parts` and `models` requests; SoloCatalog authenticated image delivery is proxied through `/api/catalog/v1/solocatalog/image`. For `parts`, send `group_id` after selecting a group to retrieve OE part numbers and diagram callouts; without `group_id`, `q` searches schemas by part name.
+- `POST /api/catalog/v1/vehicles/decode` — internal catalogue first, then SoloCatalog when explicitly enabled and keyed, then TradeSoft. SoloCatalog results are accepted only when the response echoes the exact requested VIN and includes a catalogue region and group code.
+- `POST /api/catalog/v1/lookup` — `groups`, `diagrams`, `parts` and `models` requests. SoloCatalog diagram listing follows the VIN response's `figuresUrl`; opening a selected figure follows its catalogue `figureUrl` (or the documented VIN-scoped figure route) and never substitutes a model-only drawing. Authenticated image delivery is proxied through `/api/catalog/v1/solocatalog/image`. For `parts`, send `group_id` after selecting a VIN-scoped figure to retrieve that exact figure's OE part rows and callouts; without `group_id`, `q` searches parts for the VIN.
 - `GET /api/admin/traces` — recent provider request trace; requires a valid bearer session for the `super_admin` role.
 - `GET /docs` — interactive API documentation.
 
