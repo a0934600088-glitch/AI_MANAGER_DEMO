@@ -47,7 +47,8 @@ test('analytics dashboard is separate and protected', () => {
   assert.match(backend, /def _authorize_admin/);
   assert.match(backend, /TradesoftPartsCatalogsAdapter/);
   assert.match(backend, /catalog_results/);
-  assert.match(backend, /SoloCatalogAdapter/);\n  assert.doesNotMatch(backend, /SOLOCATALOG_API_KEY|scapi_/i);
+  assert.match(backend, /SoloCatalogAdapter/);
+  assert.doesNotMatch(backend, /SOLOCATALOG_API_KEY|scapi_/i);
 });
 
 test('unavailable sales and AI metrics are explicitly marked rather than fabricated', () => {
