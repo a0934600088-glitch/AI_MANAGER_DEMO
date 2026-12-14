@@ -31,6 +31,37 @@ class _FakeSoloCatalog:
 
 
 class SoloCatalogIntegrationTests(unittest.TestCase):
+    def test_nested_figure_image_is_exposed_and_duplicate_oem_numbers_are_merged(self):
+        record = {
+            "figure": {
+                "image": {"url": "/api/v1/catalogue/epc/EU/123456/figures/42/image?vin=WVWZZZAUZJP594600"},
+                "parts": [
+                    {"partNumber": "5Q0-698-151", "callout": "1", "description": "Brake pad set"},
+                    {"partNumber": "5Q0698151", "callout": "2", "description": "Brake pad set"},
+                    {"partNumber": "1K0615301", "callout": "3", "description": "Brake disc"},
+                ],
+            }
+        }
+        result = main._normalize_solocatalog_lookup(record, "parts")["parts"]
+        parts = result["partGroups"][0]["parts"]
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[0]["oeNumber"], "5Q0-698-151")
+        self.assertEqual(parts[0]["callouts"], ["1", "2"])
+        self.assertEqual([item["number"] for item in result["positions"]], ["1", "2", "3"])
+        self.assertTrue(result["img"].startswith("/api/catalog/v1/solocatalog/image?path="))
+
+    def test_duplicate_callout_coordinates_are_not_repeated(self):
+        record = {
+            "parts": [
+                {"partNumber": "5Q0698151", "callout": "1", "x": 25, "y": 50},
+                {"partNumber": "5Q0698151", "callout": "1", "x": 25, "y": 50},
+            ]
+        }
+        result = main._normalize_solocatalog_lookup(record, "parts")["parts"]
+        self.assertEqual(len(result["partGroups"][0]["parts"]), 1)
+        self.assertEqual(len(result["positions"]), 1)
+
+
     def test_vin_decode_uses_solo_catalog_when_internal_catalogue_misses(self):
         with patch("app.main.SOLOCATALOG_ADAPTER", _FakeSoloCatalog()), \
              patch("app.main.oem_client.identify_vehicle", return_value=None), \
