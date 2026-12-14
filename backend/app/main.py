@@ -684,66 +684,61 @@ def _vehicle_attribute_key(value: Any) -> str | None:
         return None
     key = "".join(char for char in value.strip().lower() if char.isalnum())
     aliases = {
-        "brand": "make", "make": "make", "manufacturer": "make", "manufacturername": "make",
-        "производитель": "make", "марка": "make", "виробник": "make",
-        "model": "model", "modelname": "model", "title": "model", "модель": "model",
-        "type": "type", "vehicletype": "type", "modification": "type", "тип": "type",
-        "year": "modelYear", "modelyear": "modelYear", "productionyear": "modelYear",
-        "manufactured": "modelYear", "годвыпуска": "modelYear", "годпроизводства": "modelYear",
-        "ріквиробництва": "modelYear", "ріквипуску": "modelYear",
-        "productiondate": "productionDate", "date": "productionDate", "датапроизводства": "productionDate",
-        "дата виробництва": "productionDate",
-        "engine": "engine", "engineinfo": "engineInfo", "enginedescription": "engineInfo",
-        "двигатель": "engineInfo", "двигун": "engineInfo",
-        "enginetype": "engineType", "motortype": "engineType", "типдвигателя": "engineType",
-        "типдвигуна": "engineType",
-        "enginecode": "engineCode", "коддвигателя": "engineCode", "коддвигуна": "engineCode",
-        "enginedisplacement": "engineDisplacement", "displacement": "engineDisplacement",
-        "capacity": "engineDisplacement", "объемдвигателя": "engineDisplacement",
-        "обємдвигуна": "engineDisplacement",
-        "power": "power", "enginepower": "power", "horsepower": "power", "мощностьдвигателя": "power",
-        "потужністьдвигуна": "power",
-        "fuel": "fuelType", "fueltype": "fuelType", "типтоплива": "fuelType", "топливо": "fuelType",
-        "типпалива": "fuelType", "паливо": "fuelType",
-        "cylindersvalves": "cylindersValves", "cylinders": "cylinders", "valves": "valves",
-        "цилиндрыклапаны": "cylindersValves", "цилиндры": "cylinders", "клапаны": "valves",
-        "циліндриклапани": "cylindersValves", "циліндри": "cylinders", "клапани": "valves",
-        "body": "body", "bodytype": "bodyType", "кузов": "body", "типкузова": "bodyType",
-        "fuelSystem": "fuelSystem", "fuelsystem": "fuelSystem", "injectiontype": "fuelSystem",
-        "топливнаясистема": "fuelSystem", "паливнасистема": "fuelSystem",
-        "drivetype": "driveType", "drivetrain": "driveType", "типпривода": "driveType",
-        "типприводу": "driveType",
-        "transmission": "transmission", "gearboxmodel": "gearboxModel", "gearboxcode": "gearboxCode", "gearbox": "transmission", "трансмиссия": "transmission",
-        "трансмісія": "transmission", "коробка передач": "transmission",
-        "region": "region", "регион": "region", "регіон": "region",
-        "market": "market", "рынок": "market", "ринок": "market",
-        "tecdoc": "tecdocId", "tecdocid": "tecdocId", "tecdocidentifier": "tecdocId", "идентификаторtecdoc": "tecdocId",
-        "идентифікаторtecdoc": "tecdocId",
-        "productionrange": "productionRange", "prodrange": "productionRange",
-        "периодпроизводства": "productionRange",
+        "brand":"make","make":"make","manufacturer":"make","manufacturername":"make","производитель":"make","марка":"make","виробник":"make",
+        "model":"model","modelname":"model","title":"model","модель":"model",
+        "generation":"generation","series":"generation","platform":"generation","поколение":"generation",
+        "type":"type","vehicletype":"type","vehiclecategory":"vehicleCategory","category":"vehicleCategory","modification":"type","trim":"trim","комплектация":"trim","тип":"type",
+        "year":"modelYear","modelyear":"modelYear","productionyear":"modelYear","manufactured":"modelYear","годвыпуска":"modelYear","годпроизводства":"modelYear","ріквиробництва":"modelYear","ріквипуску":"modelYear",
+        "productiondate":"productionDate","date":"productionDate","датапроизводства":"productionDate",
+        "productionrange":"productionRange","prodrange":"productionRange","периодпроизводства":"productionRange",
+        "engine":"engine","engineinfo":"engineInfo","enginedescription":"engineInfo","двигатель":"engineInfo","двигун":"engineInfo",
+        "enginetype":"engineType","motortype":"engineType","engineconfiguration":"engineType","типдвигателя":"engineType","типдвигуна":"engineType",
+        "enginecode":"engineCode","engineid":"engineCode","коддвигателя":"engineCode","коддвигуна":"engineCode",
+        "enginedisplacement":"engineDisplacement","displacement":"engineDisplacement","capacity":"engineDisplacement","cubiccapacity":"engineDisplacement","cc":"engineDisplacement","объемдвигателя":"engineDisplacement","обємдвигуна":"engineDisplacement",
+        "power":"power","enginepower":"power","horsepower":"powerHp","powerhp":"powerHp","hp":"powerHp","ps":"powerHp","лс":"powerHp","потужність":"powerHp",
+        "powerkw":"powerKw","kw":"powerKw","потужністьквт":"powerKw",
+        "fuel":"fuelType","fueltype":"fuelType","fueltypename":"fuelType","типтоплива":"fuelType","топливо":"fuelType","типпалива":"fuelType","паливо":"fuelType",
+        "cylindersvalves":"cylindersValves","cylinders":"cylinders","cylindercount":"cylinders","numberofcylinders":"cylinders","цилиндры":"cylinders","циліндри":"cylinders",
+        "valves":"valves","valvecount":"valves","numberofvalves":"valves","клапаны":"valves","клапани":"valves",
+        "body":"body","bodytype":"bodyType","bodystyle":"bodyType","кузов":"body","типкузова":"bodyType",
+        "fuelsystem":"fuelSystem","injectiontype":"fuelSystem","fuelinjection":"fuelSystem","топливнаясистема":"fuelSystem","паливнасистема":"fuelSystem",
+        "drivetype":"driveType","drivetrain":"driveType","drive":"driveType","wheel_drive":"driveType","типпривода":"driveType","типприводу":"driveType",
+        "transmission":"transmission","gearbox":"transmission","transmissiontype":"transmission","коробкапередач":"transmission","трансмиссия":"transmission","трансмісія":"transmission",
+        "gearboxmodel":"gearboxModel","gearboxcode":"gearboxCode","transmissioncode":"gearboxCode","кодкпп":"gearboxCode",
+        "region":"region","регион":"region","регіон":"region","market":"market","рынок":"market","ринок":"market",
+        "tecdoc":"tecdocId","tecdocid":"tecdocId","tecdocidentifier":"tecdocId","идентификаторtecdoc":"tecdocId","идентифікаторtecdoc":"tecdocId",
+        "doors":"doors","doorcount":"doors","количестводверей":"doors",
+        "seats":"seats","seatcount":"seats","количествомест":"seats",
+        "emissions":"emissions","emissionstandard":"emissions","экологическийкласс":"emissions",
+        "wheelbase":"wheelbase","длинаколеснойбазы":"wheelbase",
     }
     return aliases.get(key)
 
 
 def _parameter_pairs(value: Any):
-    """Yield label/value pairs from TradeSoft parameter arrays and nested objects."""
+    """Yield named technical parameters from provider arrays and nested objects."""
     if isinstance(value, list):
         for item in value:
             yield from _parameter_pairs(item)
     elif isinstance(value, dict):
         label = next((value.get(k) for k in
-                      ("name", "title", "label", "parameterName", "parameter_name", "key")
+                      ("name", "title", "label", "parameterName", "parameter_name", "key", "caption")
                       if isinstance(value.get(k), str) and value.get(k).strip()), None)
         field_value = next((value.get(k) for k in
                             ("value", "valueName", "value_name", "displayValue", "display_value",
-                             "valueText", "value_text", "text")
+                             "valueText", "value_text", "text", "content")
                             if value.get(k) not in (None, "")), None)
         if label is not None and field_value is not None and not isinstance(field_value, (dict, list)):
             yield label, str(field_value).strip()
-        for key in ("parameters", "items", "values", "attributes", "data"):
+        else:
+            # Some providers return a simple {parameter: value} dictionary.
+            for key, item in value.items():
+                if isinstance(item, (str, int, float)) and str(item).strip():
+                    yield str(key), str(item).strip()
+        for key in ("parameters", "carParameters", "vehicleParameters", "characteristics",
+                    "specifications", "attributes", "criteria", "details", "items", "values", "data"):
             if key in value and isinstance(value[key], (dict, list)):
                 yield from _parameter_pairs(value[key])
-
 
 def _description_vehicle_attributes(description: Any) -> dict[str, str]:
     """Extract only explicit structured facts embedded in TradeSoft descriptions."""
@@ -777,13 +772,11 @@ def _description_vehicle_attributes(description: Any) -> dict[str, str]:
 
 
 def _normalize_tradesoft_vehicle(record: dict[str, Any]) -> dict[str, Any]:
-    """Preserve TradeSoft identity and expose detailed CarInfo/Car2 parameters."""
+    """Preserve provider vehicle facts and normalize all available technical parameters."""
     normalized = dict(record)
     brand = _first_vehicle_text(record, "brand", "make", "manufacturer", "manufacturerName")
-    model = _first_vehicle_text(
-        record, "model", "modelName", "model_name", "modelDescription",
-        "model_description", "vehicleName", "vehicle_name", "title",
-    )
+    model = _first_vehicle_text(record, "model", "modelName", "model_name", "modelDescription",
+                                "model_description", "vehicleName", "vehicle_name", "title")
     if brand:
         normalized["brand"] = brand
         normalized["make"] = brand
@@ -792,7 +785,6 @@ def _normalize_tradesoft_vehicle(record: dict[str, Any]) -> dict[str, Any]:
         normalized["model_description"] = model
 
     attributes: dict[str, str] = {}
-    # Normalize direct provider properties, including nested Car2 fields.
     def walk(obj: Any):
         if isinstance(obj, dict):
             for key, value in obj.items():
@@ -804,12 +796,15 @@ def _normalize_tradesoft_vehicle(record: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(obj, list):
             for item in obj:
                 walk(item)
-
     walk(record)
-    for label, value in _parameter_pairs(record.get("parameters", [])):
-        canonical = _vehicle_attribute_key(label)
-        if canonical and value:
-            attributes.setdefault(canonical, value)
+
+    # Parameter collections often use human-readable labels rather than API keys.
+    for container_key in ("parameters", "carParameters", "vehicleParameters", "characteristics",
+                          "specifications", "attributes", "criteria", "details", "technicalData"):
+        for label, value in _parameter_pairs(record.get(container_key, [])):
+            canonical = _vehicle_attribute_key(label)
+            if canonical and value:
+                attributes.setdefault(canonical, value)
 
     for key, value in _description_vehicle_attributes(record.get("description")).items():
         attributes.setdefault(key, value)
@@ -1067,12 +1062,15 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
 
 
 def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
-    manufacturer = record.get("manufacturer") or ""
+    # Keep every verified attribute available in the internal catalogue record.
+    normalized = _normalize_tradesoft_vehicle(record)
+    manufacturer = record.get("manufacturer") or record.get("make") or ""
     model = record.get("model") or ""
-    engine_code = record.get("engine_code") or ""
-    engine_description = record.get("engine_description") or ""
-    transmission_code = record.get("transmission_code") or ""
+    engine_code = record.get("engine_code") or record.get("engineCode") or ""
+    engine_description = record.get("engine_description") or record.get("engineInfo") or ""
+    transmission_code = record.get("transmission_code") or record.get("gearboxCode") or ""
     vehicle = {
+        **normalized,
         "brand": manufacturer,
         "make": manufacturer,
         "model": model,
@@ -1091,16 +1089,17 @@ def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any
         "market": record.get("market") or "",
         "source": record.get("source") or "intelligent_catalogue",
         "vehicle_attributes": {
-            key: value for key, value in {
+            **(normalized.get("vehicle_attributes") or {}),
+            **{key: value for key, value in {
+                "generation": record.get("generation") or "",
                 "engineCode": engine_code,
                 "engineInfo": engine_description,
-                "transmissionCode": transmission_code,
+                "gearboxCode": transmission_code,
                 "market": record.get("market") or "",
-            }.items() if value
+            }.items() if value},
         },
     }
     return vehicle
-
 
 @app.get("/api/catalog/v1/solocatalog/image", include_in_schema=False)
 async def solocatalog_image(path: str = Query(min_length=1, max_length=1800)):
