@@ -54,4 +54,4 @@ class SoloCatalogIntegrationTests(unittest.TestCase):
         schemas = result["result"]["schemas"]["list"]
         self.assertEqual(schemas[0]["groupId"], "123")
         self.assertEqual(schemas[0]["name"], "Front brakes")
-        self.assertEqual(schemas[0]["img"].startswith("https://"), True)
+        self.assertTrue(schemas[0]["img"].startswith("/api/catalog/v1/solocatalog/image?path="))
