@@ -875,6 +875,31 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
                 for item in schemas
             ]}}
         return {"schemas": {"list": schemas}, "provider": "solocatalog"}
+    if mode == "parts":
+        parts = []
+        positions = []
+        for row in rows:
+            number = _first_vehicle_text(row, "oemNumber", "oem_number", "partNumber", "part_number", "oeNumber", "number", "article")
+            callout = _first_vehicle_text(row, "callout", "position", "positionNumber", "position_number", "figureItemNumber", "itemNumber")
+            description = _first_vehicle_text(row, "description", "name", "title", "partName", "part_name") or ""
+            part = {**row, "oeNumber": number or "", "callout": callout or "", "description": description}
+            parts.append(part)
+            x = row.get("x_percent", row.get("xPercent", row.get("x")))
+            y = row.get("y_percent", row.get("yPercent", row.get("y")))
+            if callout and x is not None and y is not None:
+                try:
+                    xf, yf = float(x), float(y)
+                    if xf > 1: xf /= 100.0
+                    if yf > 1: yf /= 100.0
+                    if 0 <= xf <= 1 and 0 <= yf <= 1:
+                        positions.append({"number": callout, "x": xf, "y": yf})
+                except (TypeError, ValueError):
+                    pass
+        image = _first_vehicle_text(record, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image")
+        result = {"partGroups": [{"parts": parts}], "positions": positions, "provider": "solocatalog"}
+        if image:
+            result["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
+        return {"parts": result}
     return record
 
 
