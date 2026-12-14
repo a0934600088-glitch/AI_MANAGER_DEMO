@@ -101,14 +101,22 @@ class TradesoftPartsCatalogsAdapter:
         if isinstance(payload, list):
             return [row for row in payload if isinstance(row, dict)]
         if isinstance(payload, dict):
-            for key in ("data", "items", "results", "cars", "list", "groups"):
-                value = payload.get(key)
-                if isinstance(value, list):
-                    return [row for row in value if isinstance(row, dict)]
-            if any(key in payload for key in ("catalogId", "carId", "title", "brand")):
+            keys = {
+                re.sub(r"[^a-z0-9]", "", str(key).lower()): value
+                for key, value in payload.items()
+            }
+            # TradeSoft has returned both camelCase and uppercase-ID variants.
+            if any(key in keys for key in ("catalogid", "catalogueid", "carid", "vehicleid")):
                 return [payload]
+            if any(key in keys for key in ("title", "brand", "manufacturer", "model")):
+                return [payload]
+            for key in ("data", "items", "results", "cars", "list", "groups", "vehicle", "car"):
+                value = payload.get(key)
+                if isinstance(value, (dict, list)):
+                    rows = TradesoftPartsCatalogs._rows(value)
+                    if rows:
+                        return rows
         return []
-
     async def decode(self, identifier: str, kind: Literal["vin", "frame"] = "vin", lang: str = "en") -> list[dict[str, Any]]:
         value = identifier.strip().upper()
         pattern = r"[A-HJ-NPR-Z0-9]{17}" if kind == "vin" else r"[A-Z0-9]{5,40}"
@@ -145,12 +153,30 @@ class TradesoftPartsCatalogsAdapter:
         # Enrich only an unambiguous result; never guess which variant to expand.
         if len(candidates) == 1:
             vehicle = candidates[0]
-            catalog_id = vehicle.get("catalogId")
-            car_id = vehicle.get("carId")
+            def provider_value(record: dict[str, Any], *names: str) -> Any:
+                wanted = {re.sub(r"[^a-z0-9]", "", name.lower()) for name in names}
+                for key, value in record.items():
+                    normalized_key = re.sub(r"[^a-z0-9]", "", str(key).lower())
+                    if normalized_key in wanted and value not in (None, ""):
+                        return value
+                return None
+
+            catalog_id = provider_value(vehicle, "catalogId", "catalogID", "catalog_id", "catalogueId", "catalogue_id")
+            car_id = provider_value(vehicle, "carId", "carID", "car_id", "vehicleId", "vehicle_id")
+            criteria = provider_value(vehicle, "criteria", "carCriteria", "car_criteria")
+            if catalog_id is not None:
+                vehicle.setdefault("catalogId", catalog_id)
+            if car_id is not None:
+                vehicle.setdefault("carId", car_id)
+            if criteria is not None:
+                vehicle.setdefault("criteria", criteria)
             if catalog_id is not None and car_id is not None:
                 detail_params: dict[str, Any] = {}
-                if vehicle.get("criteria") not in (None, ""):
-                    detail_params["criteria"] = vehicle["criteria"]
+                if criteria not in (None, ""):
+                    detail_params["criteria"] = criteria
+            else:
+                vehicle["vehicle_details_status"] = "not_requested"
+                vehicle["vehicle_details_error"] = "missing_catalog_identity"
                 try:
                     details = await self._get(
                         f"/catalogs/{catalog_id}/cars2/{car_id}",
