@@ -1,13 +1,13 @@
 # AI Manager — v2.4.29
 
-FastAPI backend for the AI Manager test release. The sole active automotive catalogue provider is TradeSoft OEM Parts.Catalogs. All provider credentials remain server-side.
+FastAPI backend for the AI Manager test release. The provider chain is the internal verified Intelligent Catalogue first, SoloCatalog OEM API second when configured, and TradeSoft as the optional fallback. All provider credentials remain server-side.
 
 ## Active provider
 
-- **TradeSoft OEM Parts.Catalogs** — VIN/FRAME lookup, vehicle-specific catalogue schemas, group navigation and OEM parts/diagram data.
-- **Parts-Info** — key may be stored in Railway for a later trial, but this backend does not call it.
-- **Reserved provider slots 2–10** — extension points only; no outbound calls are made to unconfigured providers.
-- **SoloCatalog MCP and NHTSA vPIC** — disabled and removed from active VIN/parts lookup paths.
+- **SoloCatalog OEM API** — optional VIN decoding, VIN-specific diagrams, OEM lookup and diagram image delivery. Requires `SOLOCATALOG_API_KEY`; the provider currently documents 100 one-time free API requests per account.
+- **TradeSoft OEM Parts.Catalogs** — optional VIN/FRAME lookup, vehicle-specific catalogue schemas, group navigation and OEM parts/diagram data.
+- **NHTSA vPIC / Wenmar Open** — VIN/specification-only sources; neither supplies factory EPC diagrams and neither is treated as an OEM parts provider.
+- **Parts-Info** — not called by this backend.
 
 ## TradeSoft REST API
 
@@ -28,9 +28,9 @@ The backend preserves the provider's `catalogId`, `carId` and `criteria` values.
 ## API routes
 
 - `GET /health` — backend process health and active provider state; does not prove upstream reachability.
-- `GET /api/catalog/v1/providers` — active TradeSoft provider and nine reserved slots.
-- `POST /api/catalog/v1/vehicles/decode` — real TradeSoft VIN decode.
-- `POST /api/catalog/v1/lookup` — `groups`, `diagrams`, `parts` and `models` requests. For `parts`, send `group_id` after selecting a group to retrieve OE part numbers and diagram callouts; without `group_id`, `q` searches schemas by part name.
+- `GET /api/catalog/v1/providers` — configured provider state.
+- `POST /api/catalog/v1/vehicles/decode` — internal catalogue first, then SoloCatalog when keyed, then TradeSoft.
+- `POST /api/catalog/v1/lookup` — `groups`, `diagrams`, `parts` and `models` requests; SoloCatalog authenticated image delivery is proxied through `/api/catalog/v1/solocatalog/image`. For `parts`, send `group_id` after selecting a group to retrieve OE part numbers and diagram callouts; without `group_id`, `q` searches schemas by part name.
 - `GET /api/admin/traces` — recent provider request trace; requires a valid bearer session for the `super_admin` role.
 - `GET /docs` — interactive API documentation.
 
@@ -75,12 +75,13 @@ The internal API provides verified VIN identification, VIN-specific diagram list
 
 The VAG importer accepts vehicle variants, hashed VIN mappings, OEM parts, diagram manifests and callout coordinates. Diagram files can be uploaded to private S3-compatible storage using the admin-only `/sources/{source_key}/diagram-upload-url` endpoint. The presigned URL expires after five minutes, uses a source-scoped content-addressed key, and requires content type, content length and SHA-256 headers. The importer verifies object existence, MIME type, size and actual file bytes against SHA-256 before accepting them. Callouts must reference an OEM part from the same brand and source. Do not populate the database with scraped or unlicensed TradeSoft catalogue content. The internal database remains empty until a permitted source feed and its licence scope have been reviewed.
 
-AI Manager checks the internal catalogue first when `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY` are configured. Verified VIN identity, diagram/group selection and OEM callout lookup can use the internal API. If the internal catalogue has no verified vehicle or diagram data, the existing TradeSoft path remains the fallback. No customer-facing deployment has been made from this development branch.
+AI Manager checks the internal catalogue first when `OEM_CATALOG_API_URL` and `OEM_SERVICE_API_KEY` are configured. Verified VIN identity, diagram/group selection and OEM callout lookup can use the internal API. If the internal catalogue has no verified vehicle or diagram data, SoloCatalog is tried when `SOLOCATALOG_API_KEY` is configured; TradeSoft is the final optional fallback. SoloCatalog is accessed through its documented API only: the backend does not scrape or bulk-copy its records. No customer-facing deployment has been made from this development branch.
 
 ## Environment
 
-- `TRADESOFT_API_TOKEN` — required API key, set only in Railway service variables.
-- `TRADESOFT_ENABLED=true` — enables the primary OEM provider.
+- `SOLOCATALOG_API_KEY` — optional SoloCatalog API key, stored only in Railway service variables; the documented free trial is 100 total requests and does not renew.
+- `TRADESOFT_API_TOKEN` — optional TradeSoft API key, set only in Railway service variables.
+- `TRADESOFT_ENABLED=true` — enables the TradeSoft fallback.
 - `CATALOG_TIMEOUT_SECONDS=25` — upstream timeout.
 - `CORS_ORIGINS` — allowed browser origins.
 
@@ -88,7 +89,7 @@ The Parts-Info key is not read by this backend and is not used for catalogue loo
 
 ## Verification limits
 
-A successful health check confirms only that the FastAPI process is running. A successful provider request is required to prove the API key, network access, trial entitlement and VIN coverage. OEM fitment must come from TradeSoft's returned catalogue data; the LLM is not an authority for compatibility, price, stock or order creation.
+A successful health check confirms only that the FastAPI process is running. A successful provider request is required to prove the API key, network access, trial entitlement and VIN coverage. OEM fitment must come from the selected provider's returned catalogue data; the LLM is not an authority for compatibility, price, stock or order creation.
 
 
 ## Security configuration
