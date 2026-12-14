@@ -10,7 +10,63 @@
 #app{min-height:100dvh;display:grid;grid-template-columns:250px minmax(0,1fr)}aside{background:#0e1726;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:18px;min-height:100dvh}.side-brand{padding:4px 10px 16px;border-bottom:1px solid var(--line)}.side-brand small{display:block;color:var(--muted);margin-top:3px}.nav-label{font-size:10px;letter-spacing:1.2px;color:#71869e;padding:4px 10px}.nav{display:grid;gap:5px}.nav button{width:100%;text-align:left;background:transparent;color:#bdcadd;font-weight:550;padding:10px 11px;display:flex;gap:11px;align-items:center;border:1px solid transparent}.nav button.active,.nav button:hover{background:#1a2b41;border-color:#2c4563;color:#fff}.nav .ico{width:20px;text-align:center;color:#8ebcff}.side-bottom{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px;color:var(--muted);font-size:12px}
 main{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;gap:12px;background:#0e1726;position:sticky;top:0;z-index:3}.topbar h1{font-size:18px;margin:0}.top-actions{display:flex;align-items:center;gap:10px}.top-actions select{width:auto;padding:7px}.quiet{background:#263750;color:var(--text);border:1px solid #3a4c64}.content{padding:24px;max-width:1600px;margin:auto}.status{font-size:12px;color:var(--muted);margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;min-width:0}.metric{font-size:27px;font-weight:760;margin-top:5px;letter-spacing:-.5px}.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:13px 0}.panel h2{font-size:15px;margin:0 0 13px}.scroll{overflow:auto;max-height:440px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}.note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.55}.empty{border:1px dashed #3a506b;border-radius:10px;padding:18px;color:var(--muted);line-height:1.6}.tag{display:inline-block;padding:3px 8px;border-radius:20px;background:#3b3020;color:var(--amber);font-size:11px}.good{color:var(--green)}.bad{color:var(--red)}.mobile-menu{display:none}
 .oem-filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.oem-filters button.active{background:#315477;color:#fff;border-color:#69a9ff}.oem-brands{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:10px;margin-top:12px}.oem-brand{background:#0e1726;border:1px solid var(--line);border-radius:11px;padding:13px;min-width:0}.oem-brand-head{display:flex;align-items:center;gap:10px}.oem-brand-icon{width:38px;height:38px;display:grid;place-items:center;background:#1b2c42;border-radius:9px;font-size:21px;flex:none}.oem-brand-name{font-weight:700;flex:1}.oem-kind{font-size:10px;color:var(--muted)}.oem-coverage{margin-top:12px;display:grid;gap:9px}.oem-coverage-row{display:grid;grid-template-columns:82px 1fr 34px;gap:8px;align-items:center;font-size:11px;color:var(--muted)}.oem-track,.oem-progress{height:7px;border-radius:8px;background:#26364b;overflow:hidden}.oem-track span,.oem-progress span{display:block;height:100%;width:0;background:var(--green);border-radius:8px}.oem-coverage-row em{font-style:normal;text-align:right}.oem-legend{display:grid;gap:17px}.oem-legend small{display:block;color:var(--muted);margin-top:5px}.oem-legend .oem-progress{margin-top:7px}.oem-unavailable{color:var(--amber);font-size:11px;margin-top:8px}.oem-brand[hidden]{display:none!important}\n@media(max-width:900px){#app{grid-template-columns:1fr}aside{position:fixed;z-index:5;inset:0 auto 0 0;width:270px;transform:translateX(-105%);transition:transform .2s;box-shadow:20px 0 60px #0008}aside.open{transform:translateX(0)}.mobile-menu{display:inline-flex}.content{padding:15px}.topbar{padding:0 14px;height:58px}.columns{grid-template-columns:1fr}.topbar h1{font-size:16px}}
-.login-choices{display:grid;gap:10px}.login-choice{width:100%;margin:0!important;display:grid;grid-template-columns:42px 1fr 22px;align-items:center;gap:12px;text-align:left;padding:14px;background:#0e1726!important;color:var(--text)!important;border:1px solid var(--line)!important;border-radius:12px;transition:border-color .15s,background .15s}.login-choice:hover,.login-choice.active{border-color:var(--blue)!important;background:#172b43!important}.choice-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:#203957;color:#9bc5ff;font-size:21px}.login-choice b,.login-choice small{display:block}.login-choice small{font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}.choice-check{opacity:0;color:var(--green);font-weight:800}.login-choice.active .choice-check{opacity:1}</style>
+.login-choices{display:grid;gap:10px}.login-choice{width:100%;margin:0!important;display:grid;grid-template-columns:42px 1fr 22px;align-items:center;gap:12px;text-align:left;padding:14px;background:#0e1726!important;color:var(--text)!important;border:1px solid var(--line)!important;border-radius:12px;transition:border-color .15s,background .15s}.login-choice:hover,.login-choice.active{border-color:var(--blue)!important;background:#172b43!important}.choice-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:#203957;color:#9bc5ff;font-size:21px}.login-choice b,.login-choice small{display:block}.login-choice small{font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}.choice-check{opacity:0;color:var(--green);font-weight:800}.login-choice.active .choice-check{opacity:1}
+/* Mobile-first admin layout corrections */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
+body{overflow-x:hidden}
+#app,main,.content,.view,.panel,.card{min-width:0;max-width:100%}
+#sidebar{overscroll-behavior:contain}
+#sidebarBackdrop{display:none}
+button,select,input{min-height:42px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.scroll{max-width:100%;overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.scroll table{min-width:560px}
+@media(max-width:900px){
+ #app{display:block;min-height:100dvh}
+ #sidebar{position:fixed;z-index:20;inset:0 auto 0 0;width:min(86vw,320px);height:100dvh;min-height:0;overflow-y:auto;padding:16px 12px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:20px 0 60px #0009}
+ #sidebar.open{transform:translateX(0)}
+ #sidebarBackdrop{position:fixed;inset:0;z-index:19;display:block;border:0;border-radius:0;padding:0;background:#020712b8;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility .22s ease}
+ #sidebarBackdrop.visible{opacity:1;visibility:visible;pointer-events:auto}
+ .topbar{height:auto;min-height:58px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;align-items:stretch}
+ .topbar>div:first-child{min-width:0}
+ .topbar h1{font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .top-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;min-width:0}
+ .top-actions select,.top-actions button{width:100%;min-width:0;max-width:100%;height:40px;min-height:40px;padding:7px 5px;font-size:12px;text-align:center}
+ .mobile-menu{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px}
+ .content{padding:12px}
+ .columns{grid-template-columns:minmax(0,1fr);gap:10px;margin:10px 0}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+ .card,.panel{padding:12px;border-radius:11px}
+ .metric{font-size:22px;overflow-wrap:anywhere}
+ .panel h2{font-size:14px;line-height:1.35}
+ .note{overflow-wrap:anywhere}
+ .empty{padding:13px;overflow-wrap:anywhere}
+ .oem-brands{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+ .oem-filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px;-webkit-overflow-scrolling:touch}
+ .oem-filters button{flex:0 0 auto;min-height:40px}
+ #oemBrandSearch{max-width:100%!important;width:100%}
+ .field{min-width:0}
+ input,select{min-width:0}
+ #view-finance .columns{grid-template-columns:minmax(0,1fr)}
+ #financeTransactions .scroll table{min-width:760px}
+}
+@media(max-width:520px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .top-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .top-actions select,.top-actions button{font-size:13px}
+ .content{padding:10px}
+ .card,.panel{padding:11px}
+ .metric{font-size:20px}
+ .oem-coverage-row{grid-template-columns:76px minmax(45px,1fr) 32px;gap:6px}
+}
+@media(max-width:360px){
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .login-card{padding:20px}
+}
+@media(prefers-reduced-motion:reduce){
+ #sidebar,#sidebarBackdrop{transition:none}
+}
+</style>
 <script src="ui-language.js"></script>
 </head>
 <body>
@@ -47,8 +103,9 @@ main{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display
   </nav></div>
   <div class="side-bottom">AI Manager · <span id="version">Версия AI Manager проверяется…</span><br><span id="databaseStatus">PostgreSQL: проверка…</span><br><span id="providerStatus">Каталоги: проверка…</span><span id="dbStatus" class="hidden">База данных: проверка…</span></div>
  </aside>
+ <button id="sidebarBackdrop" type="button" aria-label="Закрыть меню"></button>
  <main>
-  <header class="topbar"><div style="display:flex;align-items:center;gap:12px"><button class="quiet mobile-menu" id="menuBtn" aria-label="Открыть меню">☰</button><h1 id="pageTitle">Административная аналитика</h1></div><div class="top-actions"><select id="uiLanguage" aria-label="Мова інтерфейсу"><option value="ru">RU</option><option value="uk">UK</option></select><select id="days" aria-label="Период"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select><button class="quiet" id="refresh">Обновить</button><button class="quiet" id="logout">Выйти</button></div></header>
+  <header class="topbar"><div style="display:flex;align-items:center;gap:12px"><button class="quiet mobile-menu" id="menuBtn" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false">☰</button><h1 id="pageTitle">Административная аналитика</h1></div><div class="top-actions"><select id="uiLanguage" aria-label="Мова інтерфейсу"><option value="ru">RU</option><option value="uk">UK</option></select><select id="days" aria-label="Период"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select><button class="quiet" id="refresh">Обновить</button><button class="quiet" id="logout">Выйти</button></div></header>
   <div class="content"><div class="status" id="status">Загрузка данных…</div>
    <section class="view" id="view-overview"><div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px"><div><b>Тестовый контур AI Manager</b><div class="note">Сброс очищает только запросы и события тестового магазина default. Финансы, учётные записи, магазины и OEM-каталог сохраняются.</div></div><button type="button" class="quiet" id="resetAnalytics" hidden>Очистить тестовые запросы и аналитику</button></div><div class="grid" id="metrics"></div><div class="columns"><section class="panel"><h2>Динамика обращений</h2><div class="scroll" id="daily"></div></section><section class="panel"><h2>Типы запросов</h2><div class="scroll" id="types"></div></section></div><div class="columns"><section class="panel"><h2>Нагрузка OEM-каталогов</h2><div class="scroll" id="catalogs"></div></section><section class="panel"><h2>Воронка обработки</h2><div class="scroll" id="funnel"></div><div class="note" id="funnelNote"></div></section></div></section>
    <section class="view hidden" id="view-clients"><section class="panel"><h2>Клиенты и диалоги</h2><div class="scroll" id="conversations"></div><div class="note">Сейчас клиент определяется по анонимной сессии. Имя и телефон появятся после подключения CRM. Новые сообщения сохраняются с момента публикации этой версии.</div></section><section class="panel hidden" id="transcriptPanel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="transcriptTitle">Переписка</h2><button class="quiet" type="button" id="closeTranscript">Закрыть</button></div><div id="transcriptBody" style="display:flex;flex-direction:column;gap:10px"></div></section></section>
@@ -343,7 +400,7 @@ async function loadOemCatalog(){
 }
 $('oemBrandSearch').addEventListener('input',renderOemBrands);
 $('oemCategoryFilters').addEventListener('click',e=>{const b=e.target.closest('[data-oem-category]');if(!b)return;oemCategory=b.dataset.oemCategory;$('oemCategoryFilters').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));renderOemBrands()});
-$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b&&!b.hidden){showView(b.dataset.view);if(b.dataset.view==='tenants')loadTenantManagement().catch(err=>$('tenantUsers').textContent=err.message);if(b.dataset.view==='finance')loadFinance();if(b.dataset.view==='oem')loadOemCatalog()}});$('refresh').onclick=()=>{load();if(document.querySelector('#view-finance:not(.hidden)'))loadFinance()};$('days').onchange=()=>{if(auth)load()};$('logout').onclick=async()=>{const token=auth;auth='';currentUser=null;data=null;conversationData=[];await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}}).catch(()=>{});$('app').classList.add('hidden');$('login').classList.remove('hidden');$('username').value='';$('password').value='';$('loginError').textContent='';$('accessMode').value='admin';document.querySelectorAll('.login-choice').forEach(item=>item.classList.toggle('active',item.dataset.access==='admin'));$('username').placeholder='Логин администратора';$('username').focus()};$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');
+function setSidebarOpen(open){$('sidebar').classList.toggle('open',open);$('sidebarBackdrop').classList.toggle('visible',open);$('menuBtn').setAttribute('aria-expanded',String(open));document.body.style.overflow=open?'hidden':''} $('sidebarBackdrop').addEventListener('click',()=>setSidebarOpen(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sidebar').classList.contains('open'))setSidebarOpen(false)});$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b&&!b.hidden){showView(b.dataset.view);setSidebarOpen(false);if(b.dataset.view==='tenants')loadTenantManagement().catch(err=>$('tenantUsers').textContent=err.message);if(b.dataset.view==='finance')loadFinance();if(b.dataset.view==='oem')loadOemCatalog()}});$('refresh').onclick=()=>{load();if(document.querySelector('#view-finance:not(.hidden)'))loadFinance()};$('days').onchange=()=>{if(auth)load()};$('logout').onclick=async()=>{const token=auth;auth='';currentUser=null;data=null;conversationData=[];await fetch(API+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}}).catch(()=>{});$('app').classList.add('hidden');$('login').classList.remove('hidden');$('username').value='';$('password').value='';$('loginError').textContent='';$('accessMode').value='admin';document.querySelectorAll('.login-choice').forEach(item=>item.classList.toggle('active',item.dataset.access==='admin'));$('username').placeholder='Логин администратора';$('username').focus()};$('menuBtn').onclick=()=>setSidebarOpen(!$('sidebar').classList.contains('open'));
 fetch(API+'/health').then(r=>r.json()).then(d=>{$('version').textContent='AI Manager v'+(d.version||'unknown');$('dbStatus').textContent='База данных: '+(d.analytics_database?.status==='connected'?'подключена':'недоступна');$('databaseStatus').textContent='PostgreSQL: '+(d.analytics_database?.status==='connected'?'подключена':'недоступна');$('providerStatus').textContent='Каталоги: '+(d.providers?.some(p=>p.enabled)?'настроены':'не настроены')}).catch(()=>$('version').textContent='backend недоступен');
 const uiLanguage=$('uiLanguage');if(window.AIManagerUiLanguage){const lang=AIManagerUiLanguage.preferred();uiLanguage.value=lang;AIManagerUiLanguage.set(lang);uiLanguage.addEventListener('change',()=>AIManagerUiLanguage.set(uiLanguage.value));}
 </script>
