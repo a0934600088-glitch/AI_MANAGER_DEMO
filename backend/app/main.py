@@ -430,6 +430,26 @@ async def analytics_event(
     return {"status": "recorded"}
 
 
+@app.post("/api/admin/analytics/reset")
+async def admin_reset_analytics(user: dict = Depends(current_user)):
+    auth.require_role(user, "super_admin")
+    # Reset the demo/default tenant only. Tenant customer data, finance, users,
+    # OEM catalogue records, API credentials and CRM records are deliberately preserved.
+    try:
+        deleted_events = await asyncio.to_thread(analytics.clear_events, "default")
+        cleared_traces = len(TRACE_EVENTS)
+        TRACE_EVENTS.clear()
+        return {
+            "status": "reset",
+            "tenant_id": "default",
+            "deleted_analytics_events": deleted_events,
+            "cleared_runtime_traces": cleared_traces,
+            "preserved": ["tenant_analytics", "finance", "users", "tenants", "oem_catalogue", "credentials", "crm"],
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Analytics reset failed; no other application data was changed.") from exc
+
+
 @app.get("/api/admin/analytics")
 async def admin_analytics(days: int = 30, user: dict = Depends(current_user)):
     auth.require_role(user, "super_admin", "shop_admin", "manager", "observer")
