@@ -366,7 +366,7 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
  candidates.forEach(({id,image,pathText,detail,title})=>{
   const card=document.createElement('button');card.type='button';card.className='secondary';
   card.style.cssText='display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px;text-align:left;border:1px solid var(--border,#d8d8d8);border-radius:12px;background:var(--panel,#fff);color:var(--text,inherit);width:100%;min-width:0;cursor:pointer';
-  if(image){const img=document.createElement('img');img.src=String(image).startsWith('//')?'https:'+image:image;img.alt=title;img.loading='lazy';img.style.cssText='display:block;width:100%;height:145px;object-fit:contain;background:#fff;border-radius:8px';card.append(img)}
+  if(image){const img=document.createElement('img');img.src=catalogImageUrl(image);img.alt=title;img.loading='lazy';img.style.cssText='display:block;width:100%;height:145px;object-fit:contain;background:#fff;border-radius:8px';card.append(img)}
   const label=document.createElement('span');label.style.cssText='font-weight:700;font-size:14px;line-height:1.35';label.textContent=title;card.append(label);
   if(pathText){const path=document.createElement('span');path.style.cssText='font-size:12px;line-height:1.35;opacity:.75';path.textContent=pathText;card.append(path)}
   if(detail&&detail!==title){const parts=document.createElement('span');parts.style.cssText='font-size:12px;line-height:1.35;opacity:.8';parts.textContent=detail;card.append(parts)}
