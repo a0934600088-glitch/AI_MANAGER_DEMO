@@ -158,6 +158,111 @@ pre,code{white-space:pre-wrap;overflow-wrap:anywhere}
  #view-oem .oem-coverage-row{grid-template-columns:68px minmax(0,1fr) 30px;font-size:10px}
 }
 
+
+/* Complete device coverage: desktop, laptop, tablet, phone, portrait/landscape */
+:root{--content-gutter:clamp(10px,2vw,28px)}
+html{min-width:320px;scroll-padding-top:76px}
+body{min-width:320px;overflow-x:hidden}
+#app{grid-template-columns:clamp(208px,18vw,260px) minmax(0,1fr)}
+main{min-width:0;width:100%}
+.content{width:100%;padding:var(--content-gutter);max-width:1680px}
+.view{width:100%;min-width:0}
+.view>*{min-width:0}
+.view .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+.view .columns>.panel,.view .columns>section,.view .columns>div{min-width:0}
+.view .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.panel,.card{min-width:0;overflow-wrap:anywhere}
+.panel>h2,.card h2{overflow-wrap:anywhere}
+.scroll{width:100%;min-width:0;max-width:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.scroll table{width:max-content;min-width:100%;max-width:none}
+table{font-variant-numeric:tabular-nums}
+th,td{overflow-wrap:anywhere}
+form,.field{min-width:0;max-width:100%}
+input,select,textarea{width:100%;max-width:100%;min-width:0}
+textarea{resize:vertical}
+button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+img,svg,canvas,video,iframe{height:auto;max-width:100%}
+pre{max-width:100%;overflow:auto}
+.topbar{min-width:0}
+.topbar>div,.top-actions{min-width:0}
+#transcriptBody>*{max-width:min(92%,720px)!important;min-width:0}
+#view-finance .columns{align-items:start}
+#view-finance form .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+#view-oem .columns{align-items:stretch}
+#view-oem .oem-brands{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+#view-oem .oem-filters{overflow:visible;flex-wrap:wrap}
+#view-oem .oem-filters button{flex:0 1 auto}
+#view-tenants form button,#view-finance form button{width:auto;max-width:100%}
+@media(min-width:1600px){
+ .content{padding:28px 34px}
+ .view .grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+}
+@media(max-width:1200px){
+ #app{grid-template-columns:210px minmax(0,1fr)}
+ .content{padding:18px}
+ .topbar{padding-inline:18px}
+ .top-actions{gap:7px}
+}
+@media(max-width:900px){
+ #app{display:block;grid-template-columns:minmax(0,1fr)}
+ #sidebar{width:min(86vw,320px);max-width:320px}
+ .content{padding:12px}
+ .view .columns{grid-template-columns:minmax(0,1fr)!important}
+ .view .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .topbar{position:sticky;top:0}
+}
+@media(max-width:640px){
+ .content{padding:10px}
+ .topbar{padding:10px;gap:8px}
+ .topbar>div:first-child{display:flex;align-items:center;min-width:0}
+ .topbar h1{font-size:15px;line-height:1.3}
+ .top-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:7px}
+ .top-actions>*{width:100%!important;min-width:0}
+ .view .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .view .columns{grid-template-columns:minmax(0,1fr)!important}
+ .panel,.card{padding:12px}
+ .metric{font-size:clamp(18px,5vw,23px)}
+ .field{gap:5px}
+ input,select,textarea{font-size:16px}
+ button{min-height:42px}
+ .scroll{border-radius:8px}
+ .scroll table{min-width:620px}
+ #financeTransactions table{min-width:900px}
+ #financeBudgets table,#financeAudit table{min-width:560px}
+ #view-finance .columns{grid-template-columns:minmax(0,1fr)!important}
+ #view-finance form .columns{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #view-oem .oem-brands{grid-template-columns:minmax(0,1fr)}
+ #view-oem .oem-filters button{flex:1 1 calc(50% - 8px)}
+ #view-oem .oem-coverage-row{grid-template-columns:72px minmax(0,1fr) 32px}
+ #transcriptBody>*{max-width:96%!important}
+}
+@media(max-width:390px){
+ .content{padding:8px}
+ .topbar{padding:8px}
+ .topbar>div:first-child{gap:7px}
+ .topbar h1{font-size:14px}
+ .top-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .top-actions>*{font-size:12px!important;padding-inline:5px!important}
+ .view .grid{grid-template-columns:minmax(0,1fr)}
+ .panel,.card{padding:10px}
+ #view-finance form .columns{grid-template-columns:minmax(0,1fr)!important}
+ #view-oem .oem-filters button{flex-basis:100%}
+ .login-card{padding:16px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #sidebar{max-height:100svh;overflow-y:auto}
+ .topbar{position:relative}
+ #login{min-height:100svh;align-items:start}
+ .login-card{margin:auto}
+}
+@media(hover:none) and (pointer:coarse){
+ button,.nav button{touch-action:manipulation}
+ .scroll{-webkit-overflow-scrolling:touch}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
+
 </style>
 <script src="ui-language.js"></script>
 </head>
