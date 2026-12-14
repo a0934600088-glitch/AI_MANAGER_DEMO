@@ -9,6 +9,7 @@ import asyncio
 import logging
 import re
 import time
+from urllib.parse import urljoin, urlparse
 from typing import Any, Literal
 
 import httpx
@@ -546,6 +547,31 @@ class TradesoftPartsCatalogsAdapter:
                 visited_summary,
             )
         return matches
+
+
+    async def fetch_image(self, value: str) -> tuple[bytes, str]:
+        raw = str(value or "").strip()
+        if not raw:
+            raise TradesoftError("invalid_image_url", "TradeSoft image URL is empty.")
+        url = urljoin(BASE_URL + "/", raw)
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not (host == "parts-catalogs.com" or host.endswith(".parts-catalogs.com")) or parsed.username or parsed.password:
+            raise TradesoftError("invalid_image_url", "TradeSoft returned an untrusted image URL.")
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(self._timeout, connect=5.0), follow_redirects=False) as client:
+                response = await client.get(url, headers={
+                    "Authorization": self._token,
+                    "Accept": "image/*",
+                })
+        except httpx.RequestError:
+            raise TradesoftError("image_unavailable", "TradeSoft image service is unreachable.") from None
+        if response.status_code >= 400:
+            raise TradesoftError("image_unavailable", f"TradeSoft image returned HTTP {response.status_code}.", response.status_code)
+        mime = response.headers.get("content-type", "application/octet-stream").split(";")[0].strip().lower()
+        if not mime.startswith("image/") or len(response.content) > 15 * 1024 * 1024:
+            raise TradesoftError("invalid_image", "TradeSoft returned an unsupported image asset.")
+        return response.content, mime
 
     async def lookup(
         self,

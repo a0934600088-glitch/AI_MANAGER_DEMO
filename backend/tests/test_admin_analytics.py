@@ -97,6 +97,28 @@ class AdminAnalyticsContractTests(unittest.TestCase):
         self.assertEqual(result["scope"], "tenant:19")
         summary.assert_called_once_with(90, "19")
 
+
+    def test_conversation_message_is_stored_with_request_tenant_and_header_id(self):
+        payload = main.ConversationMessageRequest(role="user", content="WVWZZZAUZJP594600")
+        request = SimpleNamespace(state=SimpleNamespace(tenant_id="tenant-77"))
+        with patch("app.main.analytics.store_conversation_message") as store:
+            result = asyncio.run(main.analytics_conversation_message(payload, request, "session-1"))
+        self.assertEqual(result, {"status": "recorded"})
+        store.assert_called_once_with("tenant-77", "session-1", "user", "WVWZZZAUZJP594600")
+
+    def test_admin_transcript_detail_is_scoped_to_current_tenant(self):
+        user = {"role": "manager", "tenant_id": 42}
+        expected = {"conversation_id": "session-1", "messages": [], "vin": None}
+        with patch("app.main.analytics.conversation_detail", return_value=expected) as detail:
+            result = asyncio.run(main.admin_conversation_detail("session-1", user))
+        self.assertEqual(result, expected)
+        detail.assert_called_once_with("session-1", "42")
+
+    def test_invalid_conversation_message_role_is_rejected_by_schema(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            main.ConversationMessageRequest(role="admin", content="not a chat message")
+
     def test_shop_admin_cannot_create_another_shop_admin(self):
         payload = main.TenantUserCreateRequest(
             username="second-admin", display_name="Second admin",

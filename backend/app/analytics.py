@@ -92,6 +92,17 @@ def ensure_schema() -> None:
             conn.execute("CREATE INDEX IF NOT EXISTS ix_ai_analytics_tenant_time ON ai_manager_analytics_events (tenant_id, occurred_at DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS ix_ai_analytics_conversation ON ai_manager_analytics_events (tenant_id, conversation_id, occurred_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS ix_ai_analytics_type_time ON ai_manager_analytics_events (tenant_id, event_type, occurred_at)")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS ai_manager_conversation_messages (
+                    id BIGSERIAL PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
+                    conversation_id TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK (role IN ('user','assistant','system')),
+                    content TEXT NOT NULL,
+                    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_ai_conversation_messages ON ai_manager_conversation_messages (tenant_id, conversation_id, occurred_at, id)")
         _SCHEMA_READY = True
 
 
@@ -222,20 +233,70 @@ def dashboard_summary(days: int = 30, tenant_id: str = "default") -> dict:
     }
 
 
+def store_conversation_message(tenant_id: str, conversation_id: str, role: str, content: str) -> None:
+    ensure_schema()
+    conversation_id = _clean_conversation_id(conversation_id)
+    if not conversation_id:
+        raise ValueError("Invalid conversation id")
+    if role not in {"user", "assistant", "system"}:
+        raise ValueError("Invalid message role")
+    clean_content = str(content or "").strip()[:12000]
+    if not clean_content:
+        return
+    with _connect() as conn:
+        conn.execute("""
+            INSERT INTO ai_manager_conversation_messages
+            (tenant_id, conversation_id, role, content)
+            VALUES (%s, %s, %s, %s)
+        """, (str(tenant_id), conversation_id, role, clean_content))
+
+
+_VIN_IN_TEXT = re.compile(r"(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])", re.IGNORECASE)
+
+
+def conversation_detail(conversation_id: str, tenant_id: str = "default") -> dict:
+    ensure_schema()
+    conversation_id = _clean_conversation_id(conversation_id)
+    if not conversation_id:
+        raise ValueError("Invalid conversation id")
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT role, content, occurred_at
+            FROM ai_manager_conversation_messages
+            WHERE tenant_id=%s AND conversation_id=%s
+            ORDER BY occurred_at, id
+        """, (str(tenant_id), conversation_id)).fetchall()
+    messages = [{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in row.items()} for row in rows]
+    vin = next((match.group(0).upper() for item in messages if item["role"] == "user"
+                for match in [_VIN_IN_TEXT.search(item["content"])] if match), None)
+    return {"conversation_id": conversation_id, "messages": messages, "vin": vin}
+
+
 def conversation_summary(days: int = 30, tenant_id: str = "default") -> list[dict]:
     ensure_schema()
     with _connect() as conn:
         rows = conn.execute("""
-            SELECT conversation_id, MIN(occurred_at) AS started_at,
-              MAX(occurred_at) AS last_activity_at,
-              ROUND(EXTRACT(EPOCH FROM (MAX(occurred_at)-MIN(occurred_at)))::numeric,1) AS duration_seconds,
+            SELECT e.conversation_id, MIN(e.occurred_at) AS started_at,
+              GREATEST(MAX(e.occurred_at), COALESCE(MAX(m.last_message_at), MAX(e.occurred_at))) AS last_activity_at,
+              ROUND(EXTRACT(EPOCH FROM (MAX(e.occurred_at)-MIN(e.occurred_at)))::numeric,1) AS duration_seconds,
               COUNT(*) AS events,
-              COUNT(*) FILTER (WHERE event_type='chat_message') AS messages,
-              COUNT(*) FILTER (WHERE event_type='vin_decode') AS vin_decodes,
-              COUNT(*) FILTER (WHERE event_type='parts_lookup') AS parts_lookups
-            FROM ai_manager_analytics_events
-            WHERE tenant_id=%s AND conversation_id IS NOT NULL
-              AND occurred_at >= NOW() - (%s * INTERVAL '1 day')
-            GROUP BY conversation_id ORDER BY last_activity_at DESC LIMIT 200
+              COUNT(*) FILTER (WHERE e.event_type='chat_message') AS messages,
+              COUNT(*) FILTER (WHERE e.event_type='vin_decode') AS vin_decodes,
+              COUNT(*) FILTER (WHERE e.event_type='parts_lookup') AS parts_lookups,
+              COALESCE(MAX(m.message_count),0) AS transcript_messages,
+              (SELECT substring(vm.content from '([A-HJ-NPR-Z0-9]{17})')
+               FROM ai_manager_conversation_messages vm
+               WHERE vm.tenant_id=e.tenant_id AND vm.conversation_id=e.conversation_id
+                 AND vm.role='user' AND vm.content ~* '[A-HJ-NPR-Z0-9]{17}'
+               ORDER BY vm.occurred_at LIMIT 1) AS vin
+            FROM ai_manager_analytics_events e
+            LEFT JOIN (
+              SELECT tenant_id, conversation_id, COUNT(*) AS message_count, MAX(occurred_at) AS last_message_at
+              FROM ai_manager_conversation_messages GROUP BY tenant_id, conversation_id
+            ) m ON m.tenant_id=e.tenant_id AND m.conversation_id=e.conversation_id
+            WHERE e.tenant_id=%s AND e.conversation_id IS NOT NULL
+              AND e.occurred_at >= NOW() - (%s * INTERVAL '1 day')
+            GROUP BY e.tenant_id, e.conversation_id
+            ORDER BY last_activity_at DESC LIMIT 200
         """, (tenant_id, days)).fetchall()
     return [{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in row.items()} for row in rows]
