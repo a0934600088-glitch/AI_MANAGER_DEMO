@@ -6,16 +6,19 @@ from collections import deque
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Literal
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
 from app.providers.tradesoft_parts_catalogs import TradesoftPartsCatalogsAdapter, TradesoftError
-from app import auth, finance, oem_catalog
+from app.providers.solocatalog import SoloCatalogAdapter, SoloCatalogError
+from app import auth, finance, oem_catalog, oem_client
+from app.oem_api import router as oem_api_router
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
@@ -31,11 +34,13 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 admin_auth = HTTPBasic(auto_error=False)
 bearer_auth = HTTPBearer(auto_error=False)
 TRADESOFT_ADAPTER = TradesoftPartsCatalogsAdapter(TRADESOFT_API_TOKEN, timeout_seconds=TIMEOUT_SECONDS) if TRADESOFT_ENABLED else None
+SOLOCATALOG_ADAPTER = SoloCatalogAdapter.from_environment()
 app = FastAPI(
     title="AI Manager Catalog API",
     version=APP_VERSION,
     description="OEM catalogue search through TradeSoft Parts.Catalogs.",
 )
+app.include_router(oem_api_router)
 
 _configured_origins = os.getenv("CORS_ORIGINS", "")
 allowed_origins = [
@@ -241,6 +246,7 @@ async def health():
         "version": APP_VERSION,
         "analytics_database": database,
         "providers": [
+            {"id": "solocatalog", "type": "oem_parts_catalog", "enabled": SOLOCATALOG_ADAPTER is not None},
             {"id": "tradesoft_parts_catalogs", "type": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED},
         ],
     }
@@ -569,16 +575,39 @@ async def admin_finance_export(start: date | None = None, end: date | None = Non
 
 @app.get("/api/catalog/v1/providers")
 async def providers():
+    internal_enabled = bool(
+        os.getenv("OEM_CATALOG_API_URL", "").strip()
+        and len(os.getenv("OEM_SERVICE_API_KEY", "").strip()) >= 32
+    )
+    solocatalog_enabled = SOLOCATALOG_ADAPTER is not None
+    providers_list = []
+    if internal_enabled:
+        providers_list.append({
+            "id": "intelligent_catalogue", "name": "Intelligent Catalogue",
+            "kind": "internal_oem_catalogue", "enabled": True,
+            "capabilities": ["vin_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
+            "authentication": "Private backend service key",
+        })
+    providers_list.append({
+        "id": "solocatalog", "name": "SoloCatalog OEM API",
+        "kind": "oem_parts_catalog", "enabled": solocatalog_enabled,
+        "capabilities": ["vin_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
+        "authentication": "Server-side API key; 100 free trial requests",
+    })
+    providers_list.append({
+        "id": "tradesoft_parts_catalogs", "name": "TradeSoft OEM Parts.Catalogs",
+        "kind": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED,
+        "capabilities": ["vin_decode", "frame_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
+        "authentication": "Server-side API key",
+    })
+    primary = ("intelligent_catalogue" if internal_enabled else
+               "solocatalog" if solocatalog_enabled else
+               "tradesoft_parts_catalogs" if TRADESOFT_ENABLED else None)
     return {
-        "limit": 1,
-        "configured": int(TRADESOFT_ENABLED),
-        "primary_provider": "tradesoft_parts_catalogs" if TRADESOFT_ENABLED else None,
-        "providers": [
-            {"id": "tradesoft_parts_catalogs", "name": "TradeSoft OEM Parts.Catalogs",
-             "kind": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED,
-             "capabilities": ["vin_decode", "frame_decode", "vehicle_catalogue", "group_navigation", "schemas", "oem_parts", "diagram_callouts"],
-             "authentication": "Server-side API key"},
-        ],
+        "limit": 3,
+        "configured": int(internal_enabled or solocatalog_enabled or TRADESOFT_ENABLED),
+        "primary_provider": primary,
+        "providers": providers_list,
     }
 
 
@@ -783,6 +812,171 @@ async def _catalog_event(provider: str, route: str, mode: str, status_code: int,
         pass
 
 
+def _normalize_solocatalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
+    mapped = {
+        "brand": record.get("manufacturer") or record.get("make") or "",
+        "model": record.get("model") or "",
+        "title": record.get("model") or "",
+        "productionDate": record.get("productionDate") or "",
+        "engineCode": record.get("engine") or "",
+        "region": record.get("catalogueRegion") or "",
+        "catalogueGroupCode": record.get("catalogueGroupCode") or "",
+        "figuresUrl": record.get("figuresUrl") or "",
+        "source": "solocatalog",
+    }
+    if record.get("year"):
+        mapped["modelYear"] = record["year"]
+    normalized = _normalize_tradesoft_vehicle(mapped)
+    normalized["catalogueRegion"] = mapped["region"]
+    normalized["catalogueGroupCode"] = mapped["catalogueGroupCode"]
+    normalized["figuresUrl"] = mapped["figuresUrl"]
+    normalized["provider"] = "solocatalog"
+    normalized["catalogId"] = mapped["region"]
+    normalized["carId"] = mapped["catalogueGroupCode"]
+    return normalized
+
+
+def _solo_rows(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return [row for row in value if isinstance(row, dict)]
+    if isinstance(value, dict):
+        for key in ("schemas", "diagrams", "figures", "items", "results", "data", "list", "parts"):
+            candidate = value.get(key)
+            if isinstance(candidate, list):
+                return [row for row in candidate if isinstance(row, dict)]
+            if isinstance(candidate, dict):
+                rows = _solo_rows(candidate)
+                if rows:
+                    return rows
+        for candidate in value.values():
+            if isinstance(candidate, (dict, list)):
+                rows = _solo_rows(candidate)
+                if rows:
+                    return rows
+    return []
+
+
+def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str, Any]:
+    rows = _solo_rows(record)
+    if mode in {"groups", "diagrams", "diagram"}:
+        schemas = []
+        for row in rows:
+            identifier = _first_vehicle_text(row, "id", "figureNumber", "figure_number", "diagramId", "diagram_id", "groupId", "group_id")
+            title = _first_vehicle_text(row, "title", "name", "description", "figureName", "figure_name") or "Original catalogue diagram"
+            image = _first_vehicle_text(row, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image")
+            path = row.get("catalogPath") or row.get("path") or []
+            schema = {**row, "groupId": identifier, "name": title, "title": title, "catalogPath": path}
+            if image:
+                schema["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
+            if identifier:
+                schemas.append(schema)
+        if mode == "groups":
+            return {"groups": {"items": [
+                {"groupId": item["groupId"], "name": item["name"], "hasParts": True, "hasSubgroups": False}
+                for item in schemas
+            ]}}
+        return {"schemas": {"list": schemas}, "provider": "solocatalog"}
+    if mode == "parts":
+        parts = []
+        positions = []
+        for row in rows:
+            number = _first_vehicle_text(row, "oemNumber", "oem_number", "partNumber", "part_number", "oeNumber", "number", "article")
+            callout = _first_vehicle_text(row, "callout", "position", "positionNumber", "position_number", "figureItemNumber", "itemNumber")
+            description = _first_vehicle_text(row, "description", "name", "title", "partName", "part_name") or ""
+            part = {**row, "oeNumber": number or "", "callout": callout or "", "description": description}
+            parts.append(part)
+            x = row.get("x_percent", row.get("xPercent", row.get("x")))
+            y = row.get("y_percent", row.get("yPercent", row.get("y")))
+            coordinates = row.get("coordinates") or row.get("coords")
+            if callout and isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
+                positions.append({"number": callout, "coordinates": list(coordinates)})
+            elif callout and x is not None and y is not None:
+                try:
+                    xf, yf = float(x), float(y)
+                    if xf > 1: xf /= 100.0
+                    if yf > 1: yf /= 100.0
+                    if 0 <= xf <= 1 and 0 <= yf <= 1:
+                        positions.append({"number": callout, "x": xf, "y": yf})
+                except (TypeError, ValueError):
+                    pass
+        callouts = record.get("callouts") or record.get("positions")
+        if isinstance(callouts, list):
+            for row in callouts:
+                if not isinstance(row, dict):
+                    continue
+                callout = _first_vehicle_text(row, "callout", "position", "positionNumber", "position_number", "itemNumber", "number")
+                coordinates = row.get("coordinates") or row.get("coords")
+                x = row.get("x_percent", row.get("xPercent", row.get("x")))
+                y = row.get("y_percent", row.get("yPercent", row.get("y")))
+                if not callout:
+                    continue
+                if isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
+                    positions.append({"number": callout, "coordinates": list(coordinates)})
+                elif x is not None and y is not None:
+                    try:
+                        xf, yf = float(x), float(y)
+                        if xf > 1: xf /= 100.0
+                        if yf > 1: yf /= 100.0
+                        if 0 <= xf <= 1 and 0 <= yf <= 1:
+                            positions.append({"number": callout, "x": xf, "y": yf})
+                    except (TypeError, ValueError):
+                        pass
+        image = _first_vehicle_text(record, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image", "figureImageUrl", "figure_image_url", "diagramImageUrl", "diagram_image_url")
+        result = {"partGroups": [{"parts": parts}], "positions": positions, "provider": "solocatalog"}
+        if image:
+            result["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
+        return {"parts": result}
+    return record
+
+
+def _normalize_internal_catalog_vehicle(record: dict[str, Any]) -> dict[str, Any]:
+    manufacturer = record.get("manufacturer") or ""
+    model = record.get("model") or ""
+    engine_code = record.get("engine_code") or ""
+    engine_description = record.get("engine_description") or ""
+    transmission_code = record.get("transmission_code") or ""
+    vehicle = {
+        "brand": manufacturer,
+        "make": manufacturer,
+        "model": model,
+        "model_description": model,
+        "generation": record.get("generation") or "",
+        "year_from": record.get("year_from"),
+        "year_to": record.get("year_to"),
+        "model_year": (
+            f"{record.get('year_from')}–{record.get('year_to')}"
+            if record.get("year_from") and record.get("year_to")
+            else record.get("year_from") or record.get("year_to")
+        ),
+        "engineCode": engine_code,
+        "engineInfo": engine_description,
+        "transmissionCode": transmission_code,
+        "market": record.get("market") or "",
+        "source": record.get("source") or "intelligent_catalogue",
+        "vehicle_attributes": {
+            key: value for key, value in {
+                "engineCode": engine_code,
+                "engineInfo": engine_description,
+                "transmissionCode": transmission_code,
+                "market": record.get("market") or "",
+            }.items() if value
+        },
+    }
+    return vehicle
+
+
+@app.get("/api/catalog/v1/solocatalog/image", include_in_schema=False)
+async def solocatalog_image(path: str = Query(min_length=1, max_length=1800)):
+    if SOLOCATALOG_ADAPTER is None:
+        raise HTTPException(status_code=503, detail="SoloCatalog provider is not configured.")
+    try:
+        content, mime_type = await SOLOCATALOG_ADAPTER.fetch_catalogue_image(path)
+        return Response(content=content, media_type=mime_type, headers={"Cache-Control": "private, max-age=60"})
+    except SoloCatalogError as exc:
+        status = exc.status_code if exc.status_code and 400 <= exc.status_code < 500 else 502
+        raise HTTPException(status_code=status, detail={"provider": "solocatalog", "status": exc.code}) from exc
+
+
 @app.post("/api/catalog/v1/vehicles/decode")
 async def decode_vehicle(payload: DecodeRequest, request: Request):
     vin = payload.vin.strip().upper()
@@ -790,7 +984,53 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
         raise HTTPException(status_code=422, detail="VIN must contain 17 valid characters.")
 
     started = asyncio.get_running_loop().time()
+    last_provider = "intelligent_catalogue"
     try:
+        try:
+            internal_record = await oem_client.identify_vehicle(vin)
+            if internal_record:
+                vehicle = _normalize_internal_catalog_vehicle(internal_record)
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                completeness = _vehicle_completeness(vehicle)
+                await _catalog_event("intelligent_catalogue", "/api/catalog/v1/vehicles/decode", "vin_decode", 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("VIN decode", "intelligent_catalogue", "success", "Verified internal catalogue VIN lookup completed", {
+                    "catalog_verified": True,
+                    "vehicle_data_complete": completeness["details_complete"],
+                })
+                return {
+                    "vin": vin, "status": "success", "vehicle": vehicle,
+                    "vehicle_identity_complete": completeness["identity_complete"],
+                    "vehicle_data_complete": completeness["details_complete"],
+                    "vehicle_missing_fields": completeness["missing_fields"],
+                    "providers": [{"provider": "intelligent_catalogue", "status": "success", "elapsed_ms": elapsed}],
+                    "is_oem_catalog_verified": True, "source": "intelligent_catalogue",
+                }
+        except Exception as internal_exc:
+            trace("VIN decode", "intelligent_catalogue", "fallback", type(internal_exc).__name__)
+        if SOLOCATALOG_ADAPTER is not None:
+            last_provider = "solocatalog"
+            try:
+                solo_record = await SOLOCATALOG_ADAPTER.decode(vin, payload.lang)
+                vehicle = _normalize_solocatalog_vehicle(solo_record)
+                if vehicle.get("catalogueGroupCode"):
+                    elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                    completeness = _vehicle_completeness(vehicle)
+                    await _catalog_event("solocatalog", "/api/catalog/v1/vehicles/decode", "vin_decode", 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                    trace("VIN decode", "solocatalog", "success", "SoloCatalog VIN decode completed", {
+                        "catalogue_group_available": True, "vehicle_data_complete": completeness["details_complete"],
+                    })
+                    return {
+                        "vin": vin, "status": "success", "vehicle": vehicle,
+                        "vehicle_identity_complete": completeness["identity_complete"],
+                        "vehicle_data_complete": completeness["details_complete"],
+                        "vehicle_missing_fields": completeness["missing_fields"],
+                        "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
+                        "is_oem_catalog_verified": True, "source": "solocatalog",
+                    }
+                trace("VIN decode", "solocatalog", "not_found", "SoloCatalog did not return a catalogue group for this VIN")
+            except SoloCatalogError as solo_exc:
+                trace("VIN decode", "solocatalog", "fallback", solo_exc.code)
+        last_provider = "tradesoft_parts_catalogs"
         adapter = _require_tradesoft()
         rows = await adapter.decode(vin, "vin", payload.lang)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
@@ -825,10 +1065,10 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
     except Exception as exc:
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
         status = getattr(exc, "status_code", None) or (503 if getattr(exc, "code", "") == "not_configured" else 502)
-        await _catalog_event("tradesoft_parts_catalogs", "/api/catalog/v1/vehicles/decode", "vin_decode", status, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
-        trace("VIN decode", "tradesoft_parts_catalogs", "error", str(exc)[:240])
+        await _catalog_event(last_provider, "/api/catalog/v1/vehicles/decode", "vin_decode", status, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+        trace("VIN decode", last_provider, "error", str(exc)[:240])
         raise HTTPException(status_code=status, detail={
-            "provider": "tradesoft_parts_catalogs",
+            "provider": last_provider,
             "status": getattr(exc, "code", "unavailable"),
             "message": str(exc)[:240],
         }) from exc
@@ -846,6 +1086,64 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
 
     started = asyncio.get_running_loop().time()
     try:
+        try:
+            internal_result = await oem_client.lookup(
+                vin or "", payload.mode, payload.q, payload.lang, payload.group_id
+            )
+            if internal_result is not None:
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                internal_status = (
+                    internal_result.get("status")
+                    if isinstance(internal_result, dict)
+                    and internal_result.get("status") in {"ambiguous", "not_found"}
+                    else "success"
+                )
+                await _catalog_event("intelligent_catalogue", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("OEM catalogue lookup", "intelligent_catalogue", internal_status, "Internal catalogue lookup completed", {
+                    "mode": payload.mode, "catalog_verified": internal_status == "success",
+                    "query": payload.q[:600] if payload.q else None,
+                })
+                return {
+                    "status": internal_status, "mode": payload.mode, "vin": vin,
+                    "source": "intelligent_catalogue", "result": internal_result,
+                    "catalog_results": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "result": internal_result,
+                        "elapsed_ms": elapsed,
+                    }],
+                    "providers": [{
+                        "provider": "intelligent_catalogue",
+                        "status": internal_status, "elapsed_ms": elapsed,
+                    }],
+                    "is_demo_data": False,
+                }
+        except Exception as internal_exc:
+            trace("OEM catalogue lookup", "intelligent_catalogue", "fallback", type(internal_exc).__name__, {
+                "mode": payload.mode,
+            })
+        if SOLOCATALOG_ADAPTER is not None:
+            try:
+                solo_mode = "diagrams" if payload.mode == "groups" else payload.mode
+                solo_result = await SOLOCATALOG_ADAPTER.lookup(
+                    vin or "", solo_mode, payload.q,
+                    str(payload.group_id) if payload.group_id is not None else None,
+                    payload.lang,
+                )
+                result = _normalize_solocatalog_lookup(solo_result, payload.mode)
+                elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                await _catalog_event("solocatalog", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                trace("OEM catalogue lookup", "solocatalog", "success", "SoloCatalog OEM lookup completed", {
+                    "mode": payload.mode, "rows": len(_solo_rows(solo_result)),
+                })
+                return {
+                    "status": "success", "mode": payload.mode, "vin": vin,
+                    "source": "solocatalog", "result": result,
+                    "catalog_results": [{"provider": "solocatalog", "status": "success", "result": result, "elapsed_ms": elapsed}],
+                    "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
+                    "is_demo_data": False,
+                }
+            except SoloCatalogError as solo_exc:
+                trace("OEM catalogue lookup", "solocatalog", "fallback", solo_exc.code, {"mode": payload.mode})
         adapter = _require_tradesoft()
         result = await adapter.lookup(vin or "", payload.mode, payload.q, payload.lang, payload.group_id)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000

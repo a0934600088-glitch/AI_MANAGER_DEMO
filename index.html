@@ -208,7 +208,7 @@ function catalogValue(item,keys){for(const key of keys){const value=item?.[key];
 function catalogFlag(value){return value===true||value===1||String(value).toLowerCase()==='true'||String(value)==='1'}
 function renderCatalogGroups(result){
  const rows=catalogRows(result?.groups);
- if(!rows.length){trackEvent('parts_selection_incomplete',{mode:'groups',reason:'empty_groups'});add('TradeSoft не вернул группы оригинального каталога. Нельзя подменять ответ каталога предположением. Передайте запрос менеджеру или повторите позже.','bot','system');return}
+ if(!rows.length){trackEvent('parts_selection_incomplete',{mode:'groups',reason:'empty_groups'});add('Каталог не вернул группы оригинального каталога. Нельзя подменять ответ каталога предположением. Передайте запрос менеджеру или повторите позже.','bot','system');return}
  renderCatalogGroupSuggestions(rows,'Не удалось однозначно найти нужный узел автоматически. Уточните раздел каталога:');
 }
 function groupLabel(item){return catalogValue(item,['name','title','description','groupName','group_name','text'])||'Каталожная группа'}
@@ -243,11 +243,11 @@ function renderCatalogParts(result){
  const positions=catalogRows(payload,['positions']);
  if(imageUrl){
   const shell=document.createElement('div');shell.className='msg';
-  const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Оригинальная схема TradeSoft';shell.append(heading);
+  const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Оригинальная схема из OEM-каталога';shell.append(heading);
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:7px;align-items:center;margin-top:8px';
   const stage=document.createElement('div');stage.style.cssText='position:relative;width:100%;margin-top:8px;background:#fff;border-radius:8px;overflow:auto;max-height:70vh;touch-action:pan-x pan-y';
   const canvas=document.createElement('div');canvas.style.cssText='position:relative;width:100%;transform-origin:top left;transition:transform .12s ease';
-  const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из TradeSoft';img.style.cssText='display:block;width:100%;height:auto';
+  const img=document.createElement('img');img.src=imageUrl;img.alt='Оригинальная схема узла из OEM-каталога';img.style.cssText='display:block;width:100%;height:auto';
   const overlay=document.createElement('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';
   canvas.append(img,overlay);stage.append(canvas);
   let zoom=1;const zoomLabel=document.createElement('span');zoomLabel.className='muted';zoomLabel.textContent='100%';
@@ -258,28 +258,28 @@ function renderCatalogParts(result){
   zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
   controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);shell.append(controls,stage);
   img.onload=()=>{overlay.innerHTML='';const w=img.naturalWidth||1,h=img.naturalHeight||1;positions.forEach(position=>{
-   const coords=position.coordinates||position.coords;if(!Array.isArray(coords)||coords.length<2)return;
+   const coords=position.coordinates||position.coords;const hasBox=Array.isArray(coords)&&coords.length>=2;const hasPercent=Number.isFinite(Number(position.x))&&Number.isFinite(Number(position.y));if(!hasBox&&!hasPercent)return;
    const marker=document.createElement('button');marker.type='button';marker.textContent=String(position.number??position.positionNumber??'');
    marker.style.cssText='position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:2px 5px;min-width:23px;border-radius:50%;font-size:10px;border:1px solid #111;background:#f6d365;color:#111;box-shadow:0 1px 4px #0009';
-   marker.style.left=((Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=((Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
-   marker.onclick=()=>{const part=flatParts.find(x=>String(x.positionNumber??x.position_number??x.callout??x.position??'')===String(position.number??position.positionNumber??''));if(part){const number=catalogValue(part,['number','oeNumber','oe_number','partNumber','part_number','oemNumber','oem_number']);const name=catalogValue(part,['name','title','description','partName','part_name','text'])||'Деталь';add('Выбрана деталь: '+name+' · позиция '+(position.number??position.positionNumber)+(number?' · оригинальный номер '+number:''),'bot','good')}else add('Выбрана позиция '+(position.number??position.positionNumber)+'. TradeSoft не вернул для неё OE-номер в этом ответе.','bot','system')};
+   marker.style.left=(hasPercent?Number(position.x)*100:(Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=(hasPercent?Number(position.y)*100:(Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
+   marker.onclick=()=>{const part=flatParts.find(x=>String(x.positionNumber??x.position_number??x.callout??x.position??'')===String(position.number??position.positionNumber??''));if(part){const number=catalogValue(part,['number','oeNumber','oe_number','partNumber','part_number','oemNumber','oem_number']);const name=catalogValue(part,['name','title','description','partName','part_name','text'])||'Деталь';add('Выбрана деталь: '+name+' · позиция '+(position.number??position.positionNumber)+(number?' · оригинальный номер '+number:''),'bot','good')}else add('Выбрана позиция '+(position.number??position.positionNumber)+'. Каталог не вернул для неё OE-номер в этом ответе.','bot','system')};
    overlay.append(marker)
   })};
   elAppendImage(shell,stage);$('messages').append(shell)
  }else showImages(payload);
- if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('TradeSoft не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
- const el=document.createElement('div');el.className='msg';const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Позиции оригинального каталога TradeSoft';el.append(heading);
+ if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
+ const el=document.createElement('div');el.className='msg';const heading=document.createElement('div');heading.style.fontWeight='700';heading.textContent='Позиции оригинального каталога';el.append(heading);
  flatParts.forEach((item,index)=>{const line=document.createElement('button');line.type='button';line.className='secondary';line.style.cssText='display:block;width:100%;text-align:left;margin-top:6px;white-space:normal';const name=catalogValue(item,['name','title','description','partName','part_name','text'])||('Позиция '+(index+1));const oe=catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']);const callout=catalogValue(item,['positionNumber','position_number','callout','position']);line.textContent=name+(callout?' · позиция '+callout:'')+(oe?' · OE '+oe:'');line.onclick=()=>add('Выбрана деталь: '+name+(callout?' · позиция '+callout:'')+(oe?' · оригинальный номер '+oe:''),'bot','good');el.append(line)});
  $('messages').append(el);scrollEnd()
 }
 function elAppendImage(parent,child){parent.append(child)}
 function renderCatalogSchemas(result,query=pendingPartQuery){
  let schemas=catalogRows(result?.schemas,['items','data','results','schemas','list']);
- if(!schemas.length){add('TradeSoft не нашёл оригинальную схему по этому названию детали. Выдуманный узел не подставляется. Уточните название детали или передайте запрос менеджеру.','bot','system');return}
+ if(!schemas.length){add('OEM-каталог не нашёл оригинальную схему по этому названию детали. Выдуманный узел не подставляется. Уточните название детали или передайте запрос менеджеру.','bot','system');return}
  const groupOf=s=>catalogValue(s,['groupId','group_id','groupID','id','Id']);
  const imageOf=s=>catalogValue(s,['img','image','imageUrl','image_url','url']);
  const brakeQuery=/тормоз|колод|гальм|brake|pad|lining|drum|handbrake|parking/i.test(String(query||''));
- if(brakeQuery){
+ if(brakeQuery && result?.provider!=='solocatalog'){
   const categories=[
    {id:'front_brake',title:'Передняя тормозная система',hint:'Передние тормозные диски и колодки'},
    {id:'rear_brake',title:'Задняя тормозная система',hint:'Задние тормозные диски и колодки'},
@@ -288,9 +288,9 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
   ];
   const uniqueByDiagram=rows=>{
    const seen=new Set();return rows.filter(s=>{
-    const image=imageOf(s),id=groupOf(s),key=image||id;
-    if(!id||!image||seen.has(key))return false;
-    seen.add(key);return true;
+    const id=groupOf(s);
+    if(!id||seen.has(String(id)))return false;
+    seen.add(String(id));return true;
    });
   };
   const queryTerms=String(query||'').split('|')[0].toLowerCase().split(/[^a-zа-яіїєґ0-9]+/i).filter(x=>x.length>2);
@@ -354,7 +354,7 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
   candidates.push({schema,id,image,pathText,detail,title,index});
  });
  if(!candidates.length){
-  add('TradeSoft вернул схемы без подтверждённых идентификаторов узлов. Открывать такие схемы небезопасно. Запрос передан на дополнительную проверку.','bot','system');return;
+  add('OEM-каталог вернул схемы без подтверждённых идентификаторов узлов. Открывать такие схемы небезопасно. Запрос передан на дополнительную проверку.','bot','system');return;
  }
  const el=document.createElement('div');el.className='msg';
  const heading=document.createElement('div');heading.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';
@@ -376,7 +376,7 @@ function renderCatalogSchemas(result,query=pendingPartQuery){
 
 }
 
-async function lookup(mode,q,groupId){if(!vin||!vehicleConfirmed){add('Сначала подтвердите VIN и данные автомобиля. До подтверждения поиск запчастей не запускается.');return}if(!catalogVerified){add('Для этого VIN не подтверждён OEM-каталог. Поиск деталей остановлен, чтобы не выдать несовместимую запчасть.');return}setBusy(true);try{const catalogQuery=window.AIManagerLanguage?window.AIManagerLanguage.expandQuery(q):q;const request={mode,vin,q:catalogQuery,lang:currentRequestLang};if(groupId!==undefined&&groupId!==null)request.group_id=groupId;const d=await api('/api/catalog/v1/lookup',request);if(d?.status==='ambiguous'){trackEvent('parts_selection_incomplete',{mode,reason:'ambiguous_vehicle'});add('Каталог вернул несколько вариантов. Выбор запчастей остановлен до уточнения автомобиля.','bot','system')}else if(mode==='groups'){const result=d.result||{};renderCatalogGroups(result)}else if(mode==='diagrams'||mode==='diagram'){renderCatalogSchemas(d.result||d)}else if(mode==='parts'){if(d.result?.schemas)renderCatalogSchemas(d.result,pendingPartQuery||q);else renderCatalogParts(d.result||d);pendingPartQuery=''}else{const fields=collectFields(d.result||d);const el=document.createElement('div');el.className='msg';el.textContent=Object.entries(fields).map(([k,v])=>fieldLabel(k)+': '+v).join('\\n');$('messages').append(el);scrollEnd()}}catch(e){trackEvent('parts_lookup_failed',{mode,status:e.status||0});const detail=e.payload?.detail;const providerStatus=detail&&typeof detail==='object'?detail.status:null;add(providerStatus==='not_configured'?'TradeSoft не включён на сервере. Запрос не был отправлен в OEM-каталог.':providerStatus==='authorization_error'?'TradeSoft отклонил API-ключ. Проверьте доступ к Parts.Catalogs.':providerStatus==='access_denied'?'TradeSoft запретил доступ к каталогу или выбранному ресурсу.':providerStatus==='not_found'?'TradeSoft не нашёл данные для этого запроса.':providerStatus==='rate_limited'?'TradeSoft ограничил частоту запросов. Повторите позже.':'Не удалось выполнить запрос к TradeSoft. Проверьте журнал backend; результат не подменялся демонстрационными данными.','bot','system')}finally{setBusy(false);refreshOps()}}
+async function lookup(mode,q,groupId){if(!vin||!vehicleConfirmed){add('Сначала подтвердите VIN и данные автомобиля. До подтверждения поиск запчастей не запускается.');return}if(!catalogVerified){add('Для этого VIN не подтверждён OEM-каталог. Поиск деталей остановлен, чтобы не выдать несовместимую запчасть.');return}setBusy(true);try{const catalogQuery=window.AIManagerLanguage?window.AIManagerLanguage.expandQuery(q):q;const request={mode,vin,q:catalogQuery,lang:currentRequestLang};if(groupId!==undefined&&groupId!==null)request.group_id=groupId;const d=await api('/api/catalog/v1/lookup',request);if(d?.status==='ambiguous'){trackEvent('parts_selection_incomplete',{mode,reason:'ambiguous_vehicle'});add('Каталог вернул несколько вариантов. Выбор запчастей остановлен до уточнения автомобиля.','bot','system')}else if(mode==='groups'){const result=d.result||{};renderCatalogGroups(result)}else if(mode==='diagrams'||mode==='diagram'){renderCatalogSchemas(d.result||d)}else if(mode==='parts'){if(d.result?.schemas)renderCatalogSchemas(d.result,pendingPartQuery||q);else renderCatalogParts(d.result||d);pendingPartQuery=''}else{const fields=collectFields(d.result||d);const el=document.createElement('div');el.className='msg';el.textContent=Object.entries(fields).map(([k,v])=>fieldLabel(k)+': '+v).join('\\n');$('messages').append(el);scrollEnd()}}catch(e){trackEvent('parts_lookup_failed',{mode,status:e.status||0});const detail=e.payload?.detail;const providerStatus=detail&&typeof detail==='object'?detail.status:null;add(providerStatus==='not_configured'?'OEM-каталог не настроен на сервере. Запрос не был отправлен поставщику данных.':providerStatus==='authorization_error'?'Поставщик OEM-каталога отклонил API-ключ. Проверьте настройки доступа.':providerStatus==='access_denied'?'Поставщик OEM-каталога запретил доступ к каталогу или выбранному ресурсу.':providerStatus==='not_found'?'OEM-каталог не нашёл данные для этого запроса.':providerStatus==='rate_limited'?'Поставщик OEM-каталога ограничил частоту запросов. Повторите позже.':'Не удалось выполнить запрос к OEM-каталогу. Проверьте журнал backend; результат не подменялся демонстрационными данными.','bot','system')}finally{setBusy(false);refreshOps()}}
 async function send(){
  if(busy)return;
  const v=$('input').value.trim();if(!v&&!files.length)return;
@@ -389,7 +389,7 @@ async function send(){
  if(!vehicleConfirmed){pendingPartQuery=v;add('Запрос сохранён: '+v+'. Теперь нажмите «'+t('confirm')+'» в карточке автомобиля. После подтверждения открою группы оригинального каталога.','bot','system');return}
  if(!catalogVerified){add('Для этого VIN не подтверждён OEM-каталог. Поиск деталей остановлен, чтобы не выдать несовместимую запчасть.','bot','system');return}
  pendingPartQuery=v;
- add('Запрос принят. Оригинальный каталог TradeSoft: ищу схему узла по названию детали…','bot','good');
+ add('Запрос принят. Оригинальный каталог: ищу схему узла по названию детали…','bot','good');
  await searchCatalogForRequest(v)
 }
 function resizeInput(){const t=$('input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,150)+'px'}

@@ -27,8 +27,8 @@ test('analytics instrumentation does not send raw message text', () => {
   assert.match(chat, /function renderCatalogGroups/);
   assert.match(chat, /function renderCatalogParts/);
   assert.match(chat, /request\.group_id=groupId/);
-  assert.match(chat, /Оригинальный каталог TradeSoft/);
-  assert.doesNotMatch(chat, /SoloCatalog|NHTSA|solocatalog|nhtsa/i);
+  assert.match(chat, /Позиции оригинального каталога/);
+  assert.doesNotMatch(chat, /SoloCatalog (?:API|OEM)|NHTSA|SOLOCATALOG_API_KEY|scapi_/i);
   assert.match(chat, /href="admin.html"/);
   assert.match(analytics, /_SAFE_METADATA/);
   assert.match(analytics, /def _clean_metadata/);
@@ -47,7 +47,8 @@ test('analytics dashboard is separate and protected', () => {
   assert.match(backend, /def _authorize_admin/);
   assert.match(backend, /TradesoftPartsCatalogsAdapter/);
   assert.match(backend, /catalog_results/);
-  assert.doesNotMatch(backend, /SoloCatalog|NHTSA|solocatalog|nhtsa/i);
+  assert.match(backend, /SoloCatalogAdapter/);
+  assert.doesNotMatch(backend, /SOLOCATALOG_API_KEY|scapi_/i);
 });
 
 test('unavailable sales and AI metrics are explicitly marked rather than fabricated', () => {

@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -139,11 +140,74 @@ class VehicleContractTests(unittest.TestCase):
         finally:
             main.TRADESOFT_ADAPTER = previous
 
-    def test_only_tradesoft_is_exposed_as_catalog_provider(self):
-        result = asyncio.run(main.providers())
+    def test_tradesoft_is_exposed_when_internal_catalogue_is_not_configured(self):
+        with patch.dict("os.environ", {}, clear=True):
+            result = asyncio.run(main.providers())
         self.assertEqual(result["configured"], int(main.TRADESOFT_ENABLED))
-        self.assertEqual([item["id"] for item in result["providers"]], ["tradesoft_parts_catalogs"])
+        self.assertEqual(
+            [item["id"] for item in result["providers"]],
+            ["solocatalog", "tradesoft_parts_catalogs"],
+        )
+        self.assertFalse(result["providers"][0]["enabled"])
         self.assertEqual(result["primary_provider"], "tradesoft_parts_catalogs" if main.TRADESOFT_ENABLED else None)
+
+    def test_internal_catalogue_is_primary_when_service_credentials_are_configured(self):
+        with patch.dict("os.environ", {
+            "OEM_CATALOG_API_URL": "https://catalog.internal",
+            "OEM_SERVICE_API_KEY": "k" * 48,
+        }, clear=True):
+            result = asyncio.run(main.providers())
+        self.assertEqual(result["primary_provider"], "intelligent_catalogue")
+        self.assertEqual(result["providers"][0]["id"], "intelligent_catalogue")
+        self.assertTrue(result["providers"][0]["enabled"])
+
+    def test_decode_prefers_verified_internal_catalogue_match(self):
+        async def internal_match(vin):
+            return {
+                "manufacturer": "Volkswagen", "model": "Golf",
+                "generation": "VII", "year_from": 2017, "year_to": 2020,
+                "engine_code": "DDYA", "engine_description": "1.6 TDI",
+                "transmission_code": "SSV",
+            }
+
+        previous = main.TRADESOFT_ADAPTER
+        try:
+            main.TRADESOFT_ADAPTER = None
+            request = Request({
+                "type": "http", "method": "POST", "scheme": "https", "path": "/",
+                "raw_path": b"/", "query_string": b"", "headers": [],
+                "server": ("localhost", 443), "client": ("127.0.0.1", 1234), "root_path": "",
+            })
+            with patch("app.main.oem_client.identify_vehicle", side_effect=internal_match):
+                result = asyncio.run(main.decode_vehicle(
+                    main.DecodeRequest(vin="WVWZZZAUZJP594600"), request
+                ))
+            self.assertEqual(result["source"], "intelligent_catalogue")
+            self.assertEqual(result["vehicle"]["brand"], "Volkswagen")
+            self.assertTrue(result["vehicle_data_complete"])
+        finally:
+            main.TRADESOFT_ADAPTER = previous
+
+    def test_parts_lookup_prefers_internal_catalogue_result(self):
+        async def internal_lookup(*args, **kwargs):
+            return {"schemas": {"list": [{"groupId": "43-10", "name": "Front brake"}]}}
+
+        previous = main.TRADESOFT_ADAPTER
+        try:
+            main.TRADESOFT_ADAPTER = None
+            request = Request({
+                "type": "http", "method": "POST", "scheme": "https", "path": "/",
+                "raw_path": b"/", "query_string": b"", "headers": [],
+                "server": ("localhost", 443), "client": ("127.0.0.1", 1234), "root_path": "",
+            })
+            with patch("app.main.oem_client.lookup", side_effect=internal_lookup):
+                result = asyncio.run(main.catalogue_lookup(
+                    main.LookupRequest(vin="WVWZZZAUZJP594600", mode="diagrams"), request
+                ))
+            self.assertEqual(result["source"], "intelligent_catalogue")
+            self.assertEqual(result["result"]["schemas"]["list"][0]["groupId"], "43-10")
+        finally:
+            main.TRADESOFT_ADAPTER = previous
 
     def test_decode_requires_trade_soft_and_never_uses_external_fallback(self):
         previous = main.TRADESOFT_ADAPTER
