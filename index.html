@@ -250,13 +250,13 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
  if(!imageUrl){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'missing_original_diagram'});add('Каталог вернул OE-позиции, но не вернул изображение схемы для этого VIN. Эти позиции не показываю как подтверждённый подбор. Запрос передан на дополнительную проверку.','bot','system');return}
  if(!flatParts.length){trackEvent('parts_selection_incomplete',{mode:'parts',reason:'empty_parts'});add('Каталог не вернул позиции деталей для выбранной схемы. OE-номер не придумывается. Передайте запрос менеджеру.','bot','system');return}
  const norm=value=>String(value??'').normalize('NFKD').toLowerCase().replace(/[ё]/g,'е').replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();
- const queryNorm=norm(query);const synonymMap={'аккумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['акумулятор','аккумулятор','battery'],'battery':['battery','аккумулятор','акумулятор']};const terms=[...new Set(queryNorm.split(/\s+/).filter(x=>x.length>1).flatMap(term=>synonymMap[term]||[term]))];
+ const queryNorm=norm(query);const synonymMap={'аккумулятор':['аккумулятор','акумулятор','battery'],'акумулятор':['аккумулятор','аккумулятор','battery'],'battery':['battery','аккумулятор','аккумулятор']};const termGroups=queryNorm.split(/\s+/).filter(x=>x.length>1).map(term=>synonymMap[term]||[term]);
  const partText=item=>norm([
   catalogValue(item,['name','title','description','partName','part_name','text']),
   catalogValue(item,['number','oeNumber','oe_number','oemNumber','oem_number','article','partNumber','part_number']),
   catalogValue(item,['dcode','d_code','code','notes','note','remark','remarks','comment'])
  ].join(' '));
- const matches=item=>terms.length>0&&terms.every(term=>partText(item).includes(term));
+ const matches=item=>termGroups.length>0&&termGroups.every(group=>group.some(term=>partText(item).includes(term)));
  const matched=flatParts.filter(matches);
  // If the provider's localized names do not match the search phrase, retain the provider result as primary.
  const primary=matched.length?matched:flatParts;
@@ -329,8 +329,8 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
    const marker=document.createElement('button');marker.type='button';marker.textContent=number;
    marker.style.cssText='position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:2px 5px;min-width:23px;border-radius:50%;font-size:10px;border:1px solid #111;background:#f6d365;color:#111;box-shadow:0 1px 4px #0009';
    marker.style.left=(hasPercent?Number(position.x)*100:(Number(coords[0])+Number(coords[2]||0)/2)/w*100)+'%';marker.style.top=(hasPercent?Number(position.y)*100:(Number(coords[1])+Number(coords[3]||0)/2)/h*100)+'%';
-   const linked=flatParts.find((item,index)=>callouts(item).includes(number));
-   if(linked){const linkedIndex=flatParts.indexOf(linked);const id=partId(linked,linkedIndex);markerMap.set(id,marker);marker.style.background=primaryIds.has(id)?'#f6d365':'#8b9aaa';marker.onclick=()=>selectPart(id,true)}
+   const linked=flatParts.filter(item=>callouts(item).includes(number));
+   if(linked.length){const linkedIds=linked.map(item=>partId(item,flatParts.indexOf(item)));linkedIds.forEach(id=>markerMap.set(id,marker));marker.style.background=linkedIds.some(id=>primaryIds.has(id))?'#f6d365':'#8b9aaa';marker.onclick=()=>{linkedIds.forEach(id=>selectPart(id,false));const first=rowMap.get(linkedIds[0]);if(first)first.scrollIntoView({behavior:'smooth',block:'nearest'})}}
    else marker.onclick=()=>{marker.style.background='#58d6a2'};
    overlay.append(marker);
   });
