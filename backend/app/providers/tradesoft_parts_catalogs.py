@@ -113,7 +113,7 @@ class TradesoftPartsCatalogsAdapter:
             for key in ("data", "items", "results", "cars", "list", "groups", "vehicle", "car"):
                 value = payload.get(key)
                 if isinstance(value, (dict, list)):
-                    rows = TradesoftPartsCatalogs._rows(value)
+                    rows = TradesoftPartsCatalogsAdapter._rows(value)
                     if rows:
                         return rows
         return []
