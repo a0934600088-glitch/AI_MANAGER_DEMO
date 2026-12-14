@@ -887,7 +887,10 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
             parts.append(part)
             x = row.get("x_percent", row.get("xPercent", row.get("x")))
             y = row.get("y_percent", row.get("yPercent", row.get("y")))
-            if callout and x is not None and y is not None:
+            coordinates = row.get("coordinates") or row.get("coords")
+            if callout and isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
+                positions.append({"number": callout, "coordinates": list(coordinates)})
+            elif callout and x is not None and y is not None:
                 try:
                     xf, yf = float(x), float(y)
                     if xf > 1: xf /= 100.0
@@ -896,7 +899,29 @@ def _normalize_solocatalog_lookup(record: dict[str, Any], mode: str) -> dict[str
                         positions.append({"number": callout, "x": xf, "y": yf})
                 except (TypeError, ValueError):
                     pass
-        image = _first_vehicle_text(record, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image")
+        callouts = record.get("callouts") or record.get("positions")
+        if isinstance(callouts, list):
+            for row in callouts:
+                if not isinstance(row, dict):
+                    continue
+                callout = _first_vehicle_text(row, "callout", "position", "positionNumber", "position_number", "itemNumber", "number")
+                coordinates = row.get("coordinates") or row.get("coords")
+                x = row.get("x_percent", row.get("xPercent", row.get("x")))
+                y = row.get("y_percent", row.get("yPercent", row.get("y")))
+                if not callout:
+                    continue
+                if isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
+                    positions.append({"number": callout, "coordinates": list(coordinates)})
+                elif x is not None and y is not None:
+                    try:
+                        xf, yf = float(x), float(y)
+                        if xf > 1: xf /= 100.0
+                        if yf > 1: yf /= 100.0
+                        if 0 <= xf <= 1 and 0 <= yf <= 1:
+                            positions.append({"number": callout, "x": xf, "y": yf})
+                    except (TypeError, ValueError):
+                        pass
+        image = _first_vehicle_text(record, "imageUrl", "image_url", "image", "img", "figureImage", "figure_image", "figureImageUrl", "figure_image_url", "diagramImageUrl", "diagram_image_url")
         result = {"partGroups": [{"parts": parts}], "positions": positions, "provider": "solocatalog"}
         if image:
             result["img"] = "/api/catalog/v1/solocatalog/image?path=" + quote(image, safe="")
