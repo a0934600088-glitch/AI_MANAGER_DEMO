@@ -305,7 +305,7 @@ function renderCatalogParts(result){
  const makePartRow=(item,index,isPrimary)=>{
   const id=partId(item,flatParts.indexOf(item)),row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;white-space:normal;margin:6px 0 0;padding:9px;border-radius:9px;background:rgba(25,42,61,.78);color:var(--text);border:1px solid var(--line)';
   const name=document.createElement('div');name.style.cssText='font-weight:750';name.textContent=partName(item);row.append(name);
-  const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent='Оригинальный номер: '+oe;row.append(n)}
+  const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent='оригинальный номер: '+oe;row.append(n)}
   const meta=document.createElement('div');meta.style.cssText='font-size:11px;color:var(--muted);margin-top:5px';meta.textContent='Количество для автомобиля: '+quantity(item)+' шт.'+(dcode(item)?' · D-code: '+dcode(item):'');row.append(meta);
   if(partNote(item)){const note=document.createElement('div');note.style.cssText='font-size:11px;color:var(--muted);margin-top:4px;white-space:pre-wrap';note.textContent=partNote(item);row.append(note)}
   row.onclick=()=>{selectPart(id,false);const refs=callouts(item);if(refs.length){const marker=markerMap.get(id);if(marker)marker.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'})}};
