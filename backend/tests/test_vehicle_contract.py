@@ -66,6 +66,28 @@ class VehicleContractTests(unittest.TestCase):
         self.assertEqual(a["productionDate"], "05.02.2016")
         self.assertEqual(a["modelYear"], "2016")
 
+    def test_nested_tradesoft_car2_parameter_containers_are_normalized(self):
+        vehicle = main._normalize_tradesoft_vehicle({
+            "brand": "VOLKSWAGEN",
+            "title": "Polo/Derby/Vento-IND",
+            "region": "RDW",
+            "car": {
+                "technicalData": [
+                    {"parameterName": "Engine type", "valueText": "1.6 MPI"},
+                    {"parameterName": "Engine displacement", "displayValue": "1598 cc"},
+                    {"parameterName": "Power (kW)", "value": "77"},
+                    {"parameterName": "Fuel type", "valueName": "Petrol"},
+                    {"parameterName": "Year of manufacture", "value": "2011"},
+                ]
+            },
+        })
+        attrs = vehicle["vehicle_attributes"]
+        self.assertEqual(attrs["engineType"], "1.6 MPI")
+        self.assertEqual(attrs["engineDisplacement"], "1598 cc")
+        self.assertEqual(attrs["powerKw"], "77")
+        self.assertEqual(attrs["fuelType"], "Petrol")
+        self.assertEqual(attrs["modelYear"], "2011")
+
     def test_identity_alone_is_not_marked_as_complete_vehicle_data(self):
         result = main._vehicle_completeness({
             "brand": "VOLKSWAGEN",

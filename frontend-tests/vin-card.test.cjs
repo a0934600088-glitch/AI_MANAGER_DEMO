@@ -43,7 +43,7 @@ test('translated display fields are not normalized a second time', () => {
     html,
     /response\?\.normalizedFields\s*&&\s*typeof response\.normalizedFields==='object'/
   );
-  assert.match(html, /showVehicle\(\{normalizedFields:displayVehicleFields\}\)/);
+  assert.match(html, /showVehicle\(\{normalizedFields:displayVehicleFields,vehicleDataComplete:d\?\.vehicle_data_complete!==false,missingFields:Array\.isArray\(d\?\.vehicle_missing_fields\)\?d\.vehicle_missing_fields:\[\]\}\)/);
 });
 
 test('release version is read from the canonical backend VERSION endpoint', () => {
@@ -168,7 +168,7 @@ test('Mercedes TradeSoft description is split into separate customer card rows',
   const fields=context.__collect({brand:'Mercedes',modelName:'C-class',title:'205.349 (C 300 4MATIC)',description:'C COUPE. . Regions: Europe, North America, Japan, 7-SPEED AUTOMATIC TRANSMISSION W7X700 (722969 06 680783, 722.969), R4 GASOLINE ENGINE M274 E20 (274920 30 609221, 274.920, M274 E20)',parameters:[{name:'Year',value:'2016'}]});
   assert.equal(fields['Регион'],'Europe, North America, Japan');assert.equal(fields['Тип кузова'],'C COUPE');assert.equal(fields['Трансмиссия'],'7-SPEED AUTOMATIC TRANSMISSION');assert.equal(fields['Код КПП'],'722.969');assert.equal(fields['Тип топлива'],'Бензин');assert.equal(fields['Цилиндры'],'4');assert.ok(fields['Код двигателя'].includes('M274 E20'));
 });
-test('VIN card uses grouped responsive vehicle sections',()=>{assert.match(html,/vehicle-sections/);assert.match(html,/Идентификация/);assert.match(html,/Кузов и регион/);});
+test('VIN card uses grouped responsive vehicle sections',()=>{assert.match(html,/vehicle-sections/);assert.match(html,/Идентификация/);assert.match(html,/Кузов и оснащение/);assert.match(html,/requiredTemplateFields/);assert.match(html,/Не получено из каталога/);});
 
 test('non-brake multi-schema results are not forced into front/rear classification', () => {
   const start = html.indexOf('function renderCatalogSchemas(');

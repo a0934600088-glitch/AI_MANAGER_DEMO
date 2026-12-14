@@ -688,15 +688,15 @@ def _vehicle_attribute_key(value: Any) -> str | None:
         "model":"model","modelname":"model","title":"model","модель":"model",
         "generation":"generation","series":"generation","platform":"generation","поколение":"generation",
         "type":"type","vehicletype":"type","vehiclecategory":"vehicleCategory","category":"vehicleCategory","modification":"type","trim":"trim","комплектация":"trim","тип":"type",
-        "year":"modelYear","modelyear":"modelYear","productionyear":"modelYear","manufactured":"modelYear","годвыпуска":"modelYear","годпроизводства":"modelYear","ріквиробництва":"modelYear","ріквипуску":"modelYear",
+        "year":"modelYear","modelyear":"modelYear","productionyear":"modelYear","manufactured":"modelYear","yearofmanufacture":"modelYear","yearofconstruction":"modelYear","manufactureyear":"modelYear","годвыпуска":"modelYear","годпроизводства":"modelYear","ріквиробництва":"modelYear","ріквипуску":"modelYear",
         "productiondate":"productionDate","date":"productionDate","датапроизводства":"productionDate",
         "productionrange":"productionRange","prodrange":"productionRange","периодпроизводства":"productionRange",
         "engine":"engine","engineinfo":"engineInfo","enginedescription":"engineInfo","двигатель":"engineInfo","двигун":"engineInfo",
         "enginetype":"engineType","motortype":"engineType","engineconfiguration":"engineType","типдвигателя":"engineType","типдвигуна":"engineType",
         "enginecode":"engineCode","engineid":"engineCode","коддвигателя":"engineCode","коддвигуна":"engineCode",
-        "enginedisplacement":"engineDisplacement","displacement":"engineDisplacement","capacity":"engineDisplacement","cubiccapacity":"engineDisplacement","cc":"engineDisplacement","объемдвигателя":"engineDisplacement","обємдвигуна":"engineDisplacement",
-        "power":"power","enginepower":"power","horsepower":"powerHp","powerhp":"powerHp","hp":"powerHp","ps":"powerHp","лс":"powerHp","потужність":"powerHp",
-        "powerkw":"powerKw","kw":"powerKw","потужністьквт":"powerKw",
+        "enginedisplacement":"engineDisplacement","displacement":"engineDisplacement","capacity":"engineDisplacement","enginecapacity":"engineDisplacement","cubiccapacity":"engineDisplacement","cylinderdisplacement":"engineDisplacement","cc":"engineDisplacement","объемдвигателя":"engineDisplacement","обємдвигуна":"engineDisplacement",
+        "power":"power","enginepower":"power","horsepower":"powerHp","powerhp":"powerHp","powerinhp":"powerHp","hp":"powerHp","ps":"powerHp","лс":"powerHp","потужність":"powerHp",
+        "powerkw":"powerKw","kw":"powerKw","powerinkw":"powerKw","потужністьквт":"powerKw",
         "fuel":"fuelType","fueltype":"fuelType","fueltypename":"fuelType","типтоплива":"fuelType","топливо":"fuelType","типпалива":"fuelType","паливо":"fuelType",
         "cylindersvalves":"cylindersValves","cylinders":"cylinders","cylindercount":"cylinders","numberofcylinders":"cylinders","цилиндры":"cylinders","циліндри":"cylinders",
         "valves":"valves","valvecount":"valves","numberofvalves":"valves","клапаны":"valves","клапани":"valves",
@@ -798,13 +798,32 @@ def _normalize_tradesoft_vehicle(record: dict[str, Any]) -> dict[str, Any]:
                 walk(item)
     walk(record)
 
-    # Parameter collections often use human-readable labels rather than API keys.
-    for container_key in ("parameters", "carParameters", "vehicleParameters", "characteristics",
-                          "specifications", "attributes", "criteria", "details", "technicalData"):
-        for label, value in _parameter_pairs(record.get(container_key, [])):
-            canonical = _vehicle_attribute_key(label)
-            if canonical and value:
-                attributes.setdefault(canonical, value)
+    # Car2 may wrap its parameter collection inside car/vehicle/data/result.
+    # Walk the complete response tree instead of checking only the top-level object.
+    parameter_containers = {
+        "parameters", "carparameters", "vehicleparameters", "characteristics",
+        "specifications", "attributes", "criteria", "details", "technicaldata",
+        "technicalparameters", "carparameterinfo", "vehicleparameterinfo",
+    }
+    pending: list[Any] = [record]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if not isinstance(current, (dict, list)) or id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, dict):
+            for key, value in current.items():
+                normalized_key = "".join(ch for ch in str(key).lower() if ch.isalnum())
+                if normalized_key in parameter_containers and isinstance(value, (dict, list)):
+                    for label, field_value in _parameter_pairs(value):
+                        canonical = _vehicle_attribute_key(label)
+                        if canonical and field_value:
+                            attributes.setdefault(canonical, field_value)
+                if isinstance(value, (dict, list)):
+                    pending.append(value)
+        else:
+            pending.extend(current)
 
     for key, value in _description_vehicle_attributes(record.get("description")).items():
         attributes.setdefault(key, value)
