@@ -1279,18 +1279,27 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
                     payload.lang,
                 )
                 result = _normalize_solocatalog_lookup(solo_result, payload.mode)
-                elapsed = (asyncio.get_running_loop().time() - started) * 1000
-                await _catalog_event("solocatalog", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
-                trace("OEM catalogue lookup", "solocatalog", "success", "SoloCatalog OEM lookup completed", {
-                    "mode": payload.mode, "rows": len(_solo_rows(solo_result)),
-                })
-                return {
-                    "status": "success", "mode": payload.mode, "vin": vin,
-                    "source": "solocatalog", "result": result,
-                    "catalog_results": [{"provider": "solocatalog", "status": "success", "result": result, "elapsed_ms": elapsed}],
-                    "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
-                    "is_demo_data": False,
-                }
+                # A parts list without its matching VIN-specific diagram is not a
+                # completed OEM result. Try the second licensed provider instead.
+                solo_parts = result.get("parts") if isinstance(result, dict) else None
+                if payload.mode == "parts" and (
+                    not isinstance(solo_parts, dict) or not solo_parts.get("img")
+                ):
+                    trace("OEM catalogue lookup", "solocatalog", "fallback",
+                          "parts_without_vin_diagram", {"mode": payload.mode})
+                else:
+                    elapsed = (asyncio.get_running_loop().time() - started) * 1000
+                    await _catalog_event("solocatalog", "/api/catalog/v1/lookup", payload.mode, 200, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+                    trace("OEM catalogue lookup", "solocatalog", "success", "SoloCatalog OEM lookup completed", {
+                        "mode": payload.mode, "rows": len(_solo_rows(solo_result)),
+                    })
+                    return {
+                        "status": "success", "mode": payload.mode, "vin": vin,
+                        "source": "solocatalog", "result": result,
+                        "catalog_results": [{"provider": "solocatalog", "status": "success", "result": result, "elapsed_ms": elapsed}],
+                        "providers": [{"provider": "solocatalog", "status": "success", "elapsed_ms": elapsed}],
+                        "is_demo_data": False,
+                    }
             except SoloCatalogError as solo_exc:
                 trace("OEM catalogue lookup", "solocatalog", "fallback", solo_exc.code, {"mode": payload.mode})
         adapter = _require_tradesoft()

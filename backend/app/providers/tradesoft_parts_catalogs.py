@@ -64,7 +64,13 @@ class TradesoftPartsCatalogsAdapter:
         if response.status_code == 401:
             raise TradesoftError("authorization_error", "TradeSoft rejected the API key (HTTP 401).", 401)
         if response.status_code == 403:
-            raise TradesoftError("access_denied", "TradeSoft denied access to this catalogue (HTTP 403).", 403)
+            request_id = response.headers.get("x-request-id") or response.headers.get("X-Request-ID")
+            logger.warning("TradeSoft access denied: path=%s request_id=%s", path, request_id or "not-provided")
+            raise TradesoftError(
+                "access_denied",
+                f"TradeSoft denied access to endpoint {path} (HTTP 403). Request ID: {request_id or 'not-provided'}.",
+                403,
+            )
         if response.status_code == 404:
             raise TradesoftError("not_found", "TradeSoft found no matching catalogue data (HTTP 404).", 404)
         if response.status_code == 429:
