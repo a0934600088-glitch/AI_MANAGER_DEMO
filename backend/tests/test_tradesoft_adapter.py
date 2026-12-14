@@ -103,6 +103,27 @@ class TradesoftAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[0]["headers"]["Authorization"], "unit-test-api-key")
         self.assertEqual(self.requests[0]["headers"]["Accept-Language"], "ru")
 
+
+    async def test_decode_resolves_nested_uppercase_catalog_and_car_ids_for_car2(self):
+        self.payloads[f"{provider.BASE_URL}/car/info"] = {
+            "data": {
+                "catalogID": 11,
+                "carID": 22,
+                "criteria": "C1",
+                "brand": "MERCEDES-BENZ",
+                "title": "C 300 4MATIC",
+            }
+        }
+        with patch.object(provider.httpx, "AsyncClient", side_effect=self._client_factory):
+            result = await self.adapter.decode("WDDWJ4KB7HF339494", "vin", "en")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["catalogId"], 11)
+        self.assertEqual(result[0]["carId"], 22)
+        self.assertEqual(result[0]["vehicle_details_status"], "success")
+        self.assertEqual(self.requests[1]["url"], f"{provider.BASE_URL}/catalogs/11/cars2/22")
+        self.assertEqual(result[0]["parameters"][-1]["value"], "Diesel")
+
     async def test_groups_lookup_uses_vehicle_catalog_and_criteria(self):
         with patch.object(provider.httpx, "AsyncClient", side_effect=self._client_factory):
             result = await self.adapter.lookup("WVWZZZAUZJP594600", mode="groups", lang="ru")
