@@ -73,7 +73,11 @@ class VehicleContractTests(unittest.TestCase):
         })
         self.assertTrue(result["identity_complete"])
         self.assertFalse(result["details_complete"])
-        self.assertEqual(result["missing_fields"], ["production_year", "engine"])
+        self.assertEqual(result["missing_fields"], [
+            "production_year", "engine_type", "engine_code", "engine_displacement",
+            "power", "fuel_type", "cylinders_valves", "fuel_system", "transmission",
+            "body_type", "drive_type",
+        ])
 
     def test_nested_year_and_engine_fields_complete_vehicle_data(self):
         result = main._vehicle_completeness({
@@ -82,6 +86,16 @@ class VehicleContractTests(unittest.TestCase):
             "parameters": {
                 "productionYear": 2018,
                 "engineInfo": "1600CC / 115hp / 85kW TDI CR",
+                "engineCode": "DDYA",
+                "engineDisplacement": "1598 cc",
+                "powerKw": "85",
+                "fuelType": "Diesel",
+                "cylinders": "4",
+                "valves": "16",
+                "fuelSystem": "Common rail",
+                "transmission": "7-speed DSG",
+                "bodyType": "Variant",
+                "driveType": "Front wheel drive",
             },
         })
         self.assertTrue(result["identity_complete"])
@@ -220,7 +234,8 @@ class VehicleContractTests(unittest.TestCase):
                 ))
             self.assertEqual(result["source"], "intelligent_catalogue")
             self.assertEqual(result["vehicle"]["brand"], "Volkswagen")
-            self.assertTrue(result["vehicle_data_complete"])
+            self.assertFalse(result["vehicle_data_complete"])
+            self.assertIn("engine_displacement", result["vehicle_missing_fields"])
         finally:
             main.TRADESOFT_ADAPTER = previous
 
