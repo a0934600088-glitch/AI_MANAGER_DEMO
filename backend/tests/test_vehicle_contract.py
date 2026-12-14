@@ -144,7 +144,11 @@ class VehicleContractTests(unittest.TestCase):
         with patch.dict("os.environ", {}, clear=True):
             result = asyncio.run(main.providers())
         self.assertEqual(result["configured"], int(main.TRADESOFT_ENABLED))
-        self.assertEqual([item["id"] for item in result["providers"]], ["tradesoft_parts_catalogs"])
+        self.assertEqual(
+            [item["id"] for item in result["providers"]],
+            ["solocatalog", "tradesoft_parts_catalogs"],
+        )
+        self.assertFalse(result["providers"][0]["enabled"])
         self.assertEqual(result["primary_provider"], "tradesoft_parts_catalogs" if main.TRADESOFT_ENABLED else None)
 
     def test_internal_catalogue_is_primary_when_service_credentials_are_configured(self):
