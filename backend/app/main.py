@@ -834,25 +834,32 @@ def _has_nested_vehicle_field(record: Any, aliases: set[str]) -> bool:
 
 def _vehicle_completeness(vehicle: dict[str, Any]) -> dict[str, Any]:
     identity_complete = bool(vehicle.get("brand") and vehicle.get("model"))
-    has_year = _has_nested_vehicle_field(
-        vehicle, {"year", "modelyear", "productionyear", "manufactured", "date", "productiondate"}
-    )
-    has_engine = _has_nested_vehicle_field(
-        vehicle, {"engine", "enginecode", "engineinfo", "enginetype", "enginedisplacement", "motortype", "enginevariant"}
-    )
+    required = [
+        ("production_year", {"year", "modelyear", "productionyear", "manufactured", "date", "productiondate"}),
+        ("engine_type", {"engine", "engineinfo", "enginetype", "motortype", "enginevariant"}),
+        ("engine_code", {"enginecode", "engineid"}),
+        ("engine_displacement", {"enginedisplacement", "displacement", "capacity", "cubiccapacity", "cc"}),
+        ("power", {"power", "enginepower", "horsepower", "powerhp", "powerkw", "hp", "kw", "ps"}),
+        ("fuel_type", {"fuel", "fueltype", "fueltypename"}),
+        ("cylinders", {"cylinders", "cylindercount", "numberofcylinders", "cylindersvalves"}),
+        ("valves", {"valves", "valvecount", "numberofvalves", "cylindersvalves"}),
+        ("fuel_system", {"fuelsystem", "injectiontype", "fuelinjection"}),
+        ("transmission", {"transmission", "gearbox", "transmissiontype", "gearboxmodel"}),
+        ("body_type", {"body", "bodytype", "bodystyle"}),
+        ("drive_type", {"drivetype", "drivetrain", "drive"}),
+    ]
     missing = []
     if not identity_complete:
         missing.append("brand_or_model")
-    if not has_year:
-        missing.append("production_year")
-    if not has_engine:
-        missing.append("engine")
+    missing.extend(
+        field for field, aliases in required
+        if not _has_nested_vehicle_field(vehicle, aliases)
+    )
     return {
         "identity_complete": identity_complete,
-        "details_complete": identity_complete and has_year and has_engine,
+        "details_complete": identity_complete and not missing,
         "missing_fields": missing,
     }
-
 
 async def _catalog_event(provider: str, route: str, mode: str, status_code: int,
                         duration_ms: float, conversation_id: str | None = None,
