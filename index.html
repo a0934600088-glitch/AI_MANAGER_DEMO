@@ -240,7 +240,8 @@ async function searchCatalogForRequest(query){
  await lookup('parts',query);
 }
 
-function renderCatalogParts(result,query=pendingPartQuery||''){
+function renderCatalogParts(result){
+ const query=pendingPartQuery||'';
  const payload=result?.parts??result;
  const groupRows=catalogRows(payload,['partGroups','part_groups']);
  const nestedParts=groupRows.flatMap(group=>catalogRows(group?.parts,['parts','items','data','results']));
@@ -288,12 +289,12 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
  canvas.append(img,overlay);stage.append(canvas);
  let zoom=1;const zoomLabel=document.createElement('span');zoomLabel.className='muted';zoomLabel.textContent='100%';
  const applyZoom=()=>{canvas.style.width=(100*zoom)+'%';img.style.width='100%';zoomLabel.textContent=Math.round(zoom*100)+'%';};
- const zoomIn=document.createElement('button');zoomIn.type='button';zoomIn.className='secondary';zoomIn.textContent='+';zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};
- const zoomOut=document.createElement('button');zoomOut.type='button';zoomOut.className='secondary';zoomOut.textContent='−';zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
+ const zoomIn=document.createElement('button');zoomIn.type='button';zoomIn.className='secondary';zoomIn.textContent='+';zoomIn.setAttribute('aria-label','Увеличить схему');zoomIn.onclick=()=>{zoom=Math.min(3,zoom+.25);applyZoom()};
+ const zoomOut=document.createElement('button');zoomOut.type='button';zoomOut.className='secondary';zoomOut.textContent='−';zoomOut.setAttribute('aria-label','Уменьшить схему');zoomOut.onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
  const zoomReset=document.createElement('button');zoomReset.type='button';zoomReset.className='secondary';zoomReset.textContent='Сброс';zoomReset.onclick=()=>{zoom=1;applyZoom()};
  controls.append(zoomOut,zoomLabel,zoomIn,zoomReset);diagramPanel.append(controls,stage);
  const listPanel=document.createElement('div');listPanel.style.cssText='min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:rgba(9,23,39,.65)';
- const primaryTitle=document.createElement('div');primaryTitle.style.cssText='font-weight:800;margin-bottom:7px';primaryTitle.textContent='Найденная деталь';listPanel.append(primaryTitle);
+ const primaryTitle=document.createElement('div');primaryTitle.style.cssText='font-weight:800;margin-bottom:7px';primaryTitle.textContent='Позиции оригинального каталога';listPanel.append(primaryTitle);const primaryHint=document.createElement('div');primaryHint.className='muted';primaryHint.textContent='Найденная деталь по запросу';listPanel.append(primaryHint);
  const rowMap=new Map(),markerMap=new Map();const primaryIds=new Set(primary.map(item=>partId(item,flatParts.indexOf(item))));let selectedId='';
  const selectPart=(id,scroll=true)=>{
   selectedId=id;
@@ -304,7 +305,7 @@ function renderCatalogParts(result,query=pendingPartQuery||''){
  const makePartRow=(item,index,isPrimary)=>{
   const id=partId(item,flatParts.indexOf(item)),row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;white-space:normal;margin:6px 0 0;padding:9px;border-radius:9px;background:rgba(25,42,61,.78);color:var(--text);border:1px solid var(--line)';
   const name=document.createElement('div');name.style.cssText='font-weight:750';name.textContent=partName(item);row.append(name);
-  const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent=oe;row.append(n)}
+  const oe=partNumber(item);if(oe){const n=document.createElement('div');n.style.cssText='font:600 12px ui-monospace,monospace;color:#9fc8f4;margin-top:3px';n.textContent='Оригинальный номер: '+oe;row.append(n)}
   const meta=document.createElement('div');meta.style.cssText='font-size:11px;color:var(--muted);margin-top:5px';meta.textContent='Количество для автомобиля: '+quantity(item)+' шт.'+(dcode(item)?' · D-code: '+dcode(item):'');row.append(meta);
   if(partNote(item)){const note=document.createElement('div');note.style.cssText='font-size:11px;color:var(--muted);margin-top:4px;white-space:pre-wrap';note.textContent=partNote(item);row.append(note)}
   row.onclick=()=>{selectPart(id,false);const refs=callouts(item);if(refs.length){const marker=markerMap.get(id);if(marker)marker.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'})}};
