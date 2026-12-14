@@ -1,4 +1,4 @@
-# AI Manager — v2.4.42
+# AI Manager — v2.4.43
 
 FastAPI backend for the AI Manager test release. The provider chain is the internal verified Intelligent Catalogue first, SoloCatalog OEM API second when configured, and TradeSoft as the optional fallback. All provider credentials remain server-side.
 
