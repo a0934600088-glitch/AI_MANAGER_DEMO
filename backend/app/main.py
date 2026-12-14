@@ -246,6 +246,7 @@ async def health():
         "version": APP_VERSION,
         "analytics_database": database,
         "providers": [
+            {"id": "solocatalog", "type": "oem_parts_catalog", "enabled": SOLOCATALOG_ADAPTER is not None},
             {"id": "tradesoft_parts_catalogs", "type": "oem_parts_catalog", "enabled": TRADESOFT_ENABLED},
         ],
     }
@@ -958,6 +959,7 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
         raise HTTPException(status_code=422, detail="VIN must contain 17 valid characters.")
 
     started = asyncio.get_running_loop().time()
+    last_provider = "intelligent_catalogue"
     try:
         try:
             internal_record = await oem_client.identify_vehicle(vin)
@@ -981,6 +983,7 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
         except Exception as internal_exc:
             trace("VIN decode", "intelligent_catalogue", "fallback", type(internal_exc).__name__)
         if SOLOCATALOG_ADAPTER is not None:
+            last_provider = "solocatalog"
             try:
                 solo_record = await SOLOCATALOG_ADAPTER.decode(vin, payload.lang)
                 vehicle = _normalize_solocatalog_vehicle(solo_record)
@@ -1002,6 +1005,7 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
                 trace("VIN decode", "solocatalog", "not_found", "SoloCatalog did not return a catalogue group for this VIN")
             except SoloCatalogError as solo_exc:
                 trace("VIN decode", "solocatalog", "fallback", solo_exc.code)
+        last_provider = "tradesoft_parts_catalogs"
         adapter = _require_tradesoft()
         rows = await adapter.decode(vin, "vin", payload.lang)
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
@@ -1036,10 +1040,10 @@ async def decode_vehicle(payload: DecodeRequest, request: Request):
     except Exception as exc:
         elapsed = (asyncio.get_running_loop().time() - started) * 1000
         status = getattr(exc, "status_code", None) or (503 if getattr(exc, "code", "") == "not_configured" else 502)
-        await _catalog_event("tradesoft_parts_catalogs", "/api/catalog/v1/vehicles/decode", "vin_decode", status, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
-        trace("VIN decode", "tradesoft_parts_catalogs", "error", str(exc)[:240])
+        await _catalog_event(last_provider, "/api/catalog/v1/vehicles/decode", "vin_decode", status, elapsed, request.headers.get("X-Conversation-ID"), getattr(request.state, "tenant_id", "default"))
+        trace("VIN decode", last_provider, "error", str(exc)[:240])
         raise HTTPException(status_code=status, detail={
-            "provider": "tradesoft_parts_catalogs",
+            "provider": last_provider,
             "status": getattr(exc, "code", "unavailable"),
             "message": str(exc)[:240],
         }) from exc
