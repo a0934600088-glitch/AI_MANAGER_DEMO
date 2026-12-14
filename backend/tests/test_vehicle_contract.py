@@ -140,6 +140,42 @@ class VehicleContractTests(unittest.TestCase):
         finally:
             main.TRADESOFT_ADAPTER = previous
 
+    def test_solocatalog_part_image_uses_its_own_backend_proxy_path(self):
+        normalized = main._normalize_solocatalog_lookup({
+            "parts": [{"oemNumber": "AM4118520", "callout": "1"}],
+            "imageUrl": "/api/v1/catalogue/figures/42/image",
+        }, "parts")
+        image = normalized["parts"]["img"]
+        self.assertTrue(image.startswith("/api/catalog/v1/solocatalog/image?path="))
+
+    def test_parts_without_solocatalog_diagram_fall_back_to_tradesoft(self):
+        class SoloWithoutDiagram:
+            async def lookup(self, *args, **kwargs):
+                return {"parts": [{"oemNumber": "AM4118520", "callout": "1"}]}
+
+        class TradeWithDiagram:
+            async def lookup(self, *args, **kwargs):
+                return {"parts": {"img": "//img.parts-catalogs.com/battery.png",
+                                  "partGroups": [{"parts": [{"oeNumber": "AM4118520"}]}],
+                                  "positions": [{"number": "1", "x": 0.5, "y": 0.5}]}}
+
+        previous_solo, previous_trade = main.SOLOCATALOG_ADAPTER, main.TRADESOFT_ADAPTER
+        try:
+            main.SOLOCATALOG_ADAPTER = SoloWithoutDiagram()
+            main.TRADESOFT_ADAPTER = TradeWithDiagram()
+            request = Request({
+                "type": "http", "method": "POST", "scheme": "https", "path": "/",
+                "raw_path": b"/", "query_string": b"", "headers": [],
+                "server": ("localhost", 443), "client": ("127.0.0.1", 1234), "root_path": "",
+            })
+            with patch.object(main.oem_client, "lookup", new=AsyncMock(return_value=None)):
+                result = asyncio.run(main.catalogue_lookup(
+                    main.LookupRequest(vin="JMZBK14Z541110002", mode="parts", q="Battery"), request
+                ))
+            self.assertEqual(result["source"], "tradesoft_parts_catalogs")
+            self.assertEqual(result["result"]["parts"]["img"], "//img.parts-catalogs.com/battery.png")
+        finally:
+            main.SOLOCATALOG_ADAPTER, main.TRADESOFT_ADAPTER = previous_solo, previous_trade
     def test_tradesoft_is_exposed_when_internal_catalogue_is_not_configured(self):
         with patch.dict("os.environ", {}, clear=True):
             result = asyncio.run(main.providers())
