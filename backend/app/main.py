@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.language import translate_texts, language_catalog
@@ -21,6 +22,7 @@ from app import auth, finance, oem_catalog, oem_client
 from app.oem_api import router as oem_api_router
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+WEB_ROOT = os.path.abspath(os.path.join(ROOT, ".."))
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
     APP_VERSION = version_file.read().strip()
 if not APP_VERSION:
@@ -231,10 +233,27 @@ def _require_tradesoft():
 
 @app.get("/")
 async def home():
-    index = os.path.join(ROOT, "index.html")
+    index = os.path.join(WEB_ROOT, "index.html")
     if os.path.exists(index):
         return FileResponse(index)
     return {"name": "AI Manager Catalog API", "version": APP_VERSION, "docs": "/docs"}
+
+@app.get("/admin.html")
+async def admin_page():
+    page = os.path.join(WEB_ROOT, "admin.html")
+    if not os.path.isfile(page):
+        raise HTTPException(status_code=404, detail="Administrator interface is not installed")
+    return FileResponse(page)
+
+
+@app.get("/ui-language.js")
+async def ui_language_script():
+    return FileResponse(os.path.join(WEB_ROOT, "ui-language.js"), media_type="application/javascript")
+
+
+@app.get("/automotive-language.js")
+async def automotive_language_script():
+    return FileResponse(os.path.join(WEB_ROOT, "automotive-language.js"), media_type="application/javascript")
 
 
 @app.on_event("startup")
@@ -1363,3 +1382,9 @@ async def catalogue_lookup(payload: LookupRequest, request: Request):
             "status": getattr(exc, "code", "unavailable"),
             "message": str(exc)[:240],
         }) from exc
+
+
+# Static assets are served by this same application in local and single-host deployments.
+_assets_dir = os.path.join(WEB_ROOT, "assets")
+if os.path.isdir(_assets_dir):
+    app.mount("/assets", StaticFiles(directory=_assets_dir), name="assets")
