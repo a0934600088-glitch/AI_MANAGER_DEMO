@@ -256,6 +256,11 @@ async def automotive_language_script():
     return FileResponse(os.path.join(WEB_ROOT, "automotive-language.js"), media_type="application/javascript")
 
 
+@app.get("/runtime-config.js")
+async def runtime_config_script():
+    return FileResponse(os.path.join(WEB_ROOT, "runtime-config.js"), media_type="application/javascript")
+
+
 @app.on_event("startup")
 async def verify_analytics_database_on_startup():
     result = await asyncio.to_thread(analytics.database_health)
