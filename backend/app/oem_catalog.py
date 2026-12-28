@@ -475,14 +475,14 @@ def review_source(
 
 
 
-def _private_s3_client():
+def _private_s3_client(*, public_endpoint: bool = False):
     if not diagram_storage_configured():
         raise RuntimeError("Private diagram object storage is not configured")
     import boto3
     from botocore.config import Config
     return boto3.client(
         "s3",
-        endpoint_url=os.environ["OEM_S3_ENDPOINT_URL"],
+        endpoint_url=(os.getenv("OEM_S3_PUBLIC_ENDPOINT_URL") or os.environ["OEM_S3_ENDPOINT_URL"]) if public_endpoint else os.environ["OEM_S3_ENDPOINT_URL"],
         aws_access_key_id=os.environ["OEM_S3_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["OEM_S3_SECRET_ACCESS_KEY"],
         region_name=os.getenv("OEM_S3_REGION", "iad"),
@@ -523,7 +523,7 @@ def create_diagram_upload_url(
     bucket = os.environ.get("OEM_S3_BUCKET", "").strip()
     if not bucket:
         raise RuntimeError("Private diagram object storage is not configured")
-    url = _private_s3_client().generate_presigned_url(
+    url = _private_s3_client(public_endpoint=True).generate_presigned_url(
         "put_object",
         Params={
             "Bucket": bucket,
