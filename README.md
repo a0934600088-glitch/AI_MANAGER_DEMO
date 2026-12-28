@@ -58,3 +58,8 @@ The backend serves the messenger at / and API docs at /docs. Provider and admini
 - The administrator integrations view reports the configured OEM providers from the live provider endpoint, including SoloCatalog.
 - The customer messenger exposes a compact OEM shortcut in the mobile header; it requires a confirmed VIN and then focuses the part request input.
 - Super administrators can reset the `default` demo tenant's persisted analytics events and in-memory backend traces. Finance, users, tenants, OEM catalogue records, credentials and other tenant analytics are preserved.
+
+
+## Local-first development
+
+The supported development environment is now Docker Compose: FastAPI, the customer messenger, administrator panel, two PostgreSQL databases and local S3-compatible diagram storage run on the developer's computer. Railway is not required. See [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) for setup, start/stop commands and provider-neutral deployment configuration.
