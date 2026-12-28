@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-manager-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ai_manager
+      POSTGRES_USER: ai_manager
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_postgres_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - ai_manager_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_manager -d ai_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  oem-postgres:
+    image: postgres:16-alpine
+    container_name: ai-manager-oem-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ai_manager_oem
+      POSTGRES_USER: ai_manager_oem
+      POSTGRES_PASSWORD: ${OEM_POSTGRES_PASSWORD:-local_dev_oem_password}
+    ports:
+      - "5434:5432"
+    volumes:
+      - ai_manager_oem_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_manager_oem -d ai_manager_oem"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    container_name: ai-manager-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ai-manager-local}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local_minio_password_change_me}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ai_manager_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: ai-manager-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://minio:9000
+      ${MINIO_ROOT_USER:-ai-manager-local}
+      ${MINIO_ROOT_PASSWORD:-local_minio_password_change_me}
+      && mc mb --ignore-existing local/ai-manager-diagrams"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-manager-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8000"
+      DATABASE_URL: postgresql://ai_manager:${POSTGRES_PASSWORD:-local_dev_postgres_password}@postgres:5432/ai_manager
+      OEM_DATABASE_URL: postgresql://ai_manager_oem:${OEM_POSTGRES_PASSWORD:-local_dev_oem_password}@oem-postgres:5432/ai_manager_oem
+      OEM_VIN_HASH_KEY: ${OEM_VIN_HASH_KEY:-replace-with-a-random-secret-at-least-32-characters-long}
+      OEM_S3_ENDPOINT_URL: http://minio:9000
+      OEM_S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      OEM_S3_BUCKET: ai-manager-diagrams
+      OEM_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-ai-manager-local}
+      OEM_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-local_minio_password_change_me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8001,http://127.0.0.1:8001}
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      oem-postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+volumes:
+  ai_manager_postgres_data:
+  ai_manager_oem_postgres_data:
+  ai_manager_minio_data:
