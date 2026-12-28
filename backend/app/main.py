@@ -60,7 +60,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Request-ID", "X-Admin-Token", "Authorization", "X-Conversation-ID", "X-Tenant-Key"],
     allow_origin_regex=r"https://[A-Za-z0-9.-]+" if os.getenv("TENANT_CORS_ENABLED", "false").lower() == "true" else None,
 )
