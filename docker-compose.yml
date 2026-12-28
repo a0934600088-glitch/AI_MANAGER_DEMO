@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ai_manager
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_postgres_password}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - ai_manager_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,7 @@ services:
       POSTGRES_USER: ai_manager_oem
       POSTGRES_PASSWORD: ${OEM_POSTGRES_PASSWORD:-local_dev_oem_password}
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - ai_manager_oem_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -44,8 +44,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ai-manager-local}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local_minio_password_change_me}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - ai_manager_minio_data:/data
 
@@ -84,7 +84,7 @@ services:
       OEM_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-local_minio_password_change_me}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8001,http://127.0.0.1:8001}
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     depends_on:
       postgres:
         condition: service_healthy
