@@ -16,7 +16,7 @@ Each shop is provisioned with its own public tenant key and HTTPS domain allowli
 
 ## Catalogue integration
 - **SoloCatalog OEM API** — configured VIN-specific provider for vehicle identification, factory diagrams, OE numbers and callout positions. It is enabled only when SOLOCATALOG_ENABLED=true and a valid server-side SOLOCATALOG_API_KEY is present in the backend environment.
-- **TradeSoft OEM Parts.Catalogs** — optional secondary provider, enabled only when TRADESOFT_ENABLED=true and a valid server-side TRADESOFT_API_TOKEN is present in Railway.
+- **TradeSoft OEM Parts.Catalogs** — optional secondary provider, enabled only when TRADESOFT_ENABLED=true and a valid server-side TRADESOFT_API_TOKEN is present in the backend environment.
 - Provider configuration is exposed to the administrator console through `/api/catalog/v1/providers`; an enabled flag means configured, not that a live catalogue request has succeeded.
 - **Parts-Info** — its key is not used by this backend; store assortment, prices and stock remain a separate CRM responsibility.
 
