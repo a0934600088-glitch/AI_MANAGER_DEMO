@@ -371,7 +371,7 @@ def diagram_download_url(diagram_id: int) -> str:
     from botocore.config import Config
     client = boto3.client(
         "s3",
-        endpoint_url=os.environ["OEM_S3_ENDPOINT_URL"],
+        endpoint_url=os.getenv("OEM_S3_PUBLIC_ENDPOINT_URL", os.environ["OEM_S3_ENDPOINT_URL"]),
         aws_access_key_id=os.environ["OEM_S3_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["OEM_S3_SECRET_ACCESS_KEY"],
         region_name=os.getenv("OEM_S3_REGION", "iad"),
