@@ -53,7 +53,6 @@ allowed_origins = [
 if not allowed_origins:
     allowed_origins = [
         "https://a0934600088-glitch.github.io",
-        "https://ai-manager-api-production.up.railway.app",
         "http://localhost:5500",
         "http://127.0.0.1:5500",
     ]
