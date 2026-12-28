@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY backend/app ./app
 COPY backend/VERSION ./VERSION
 COPY index.html ./index.html
+COPY admin.html ./admin.html
+COPY ui-language.js ./ui-language.js
+COPY automotive-language.js ./automotive-language.js
+COPY assets ./assets
 
 EXPOSE 8000
 
