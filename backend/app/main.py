@@ -22,7 +22,7 @@ from app import auth, finance, oem_catalog, oem_client
 from app.oem_api import router as oem_api_router
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-WEB_ROOT = os.path.abspath(os.path.join(ROOT, ".."))
+WEB_ROOT = ROOT
 with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as version_file:
     APP_VERSION = version_file.read().strip()
 if not APP_VERSION:
