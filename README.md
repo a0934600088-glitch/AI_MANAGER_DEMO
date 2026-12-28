@@ -5,7 +5,7 @@ Live test release: FastAPI serves the customer messenger and exposes the OEM cat
 ## Administrator console
 - Open `/admin.html` on the published site.
 - The page uses server-verified HTTP Basic credentials; it does not store the password in browser storage.
-- Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` as Railway service variables. Do not commit real credentials or send passwords in chat.
+- Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` as server environment variables. Do not commit real credentials or send passwords in chat.
 - Legacy fallback remains available when those variables are not set: username `admin` and the existing server-side `ADMIN_API_TOKEN` as password.
 - The console separates overview, client sessions, VIN activity, parts demand, CRM/store analytics, sales, AI performance and integrations.
 - CRM sales metrics remain explicitly unavailable until a real CRM/e-commerce connector sends verified events. No sales figures are fabricated.
@@ -15,7 +15,7 @@ Live test release: FastAPI serves the customer messenger and exposes the OEM cat
 Each shop is provisioned with its own public tenant key and HTTPS domain allowlist. Set `window.AI_MANAGER_TENANT_KEY = '...'` before the widget application script loads. Customer analytics and catalogue request telemetry are assigned to the tenant on the server. The public key is an identifier for public event attribution, not an authentication credential for private APIs. Set `TENANT_CORS_ENABLED=true` on the API service when the widget is embedded on external HTTPS shop domains.
 
 ## Catalogue integration
-- **SoloCatalog OEM API** — configured VIN-specific provider for vehicle identification, factory diagrams, OE numbers and callout positions. It is enabled only when SOLOCATALOG_ENABLED=true and a valid server-side SOLOCATALOG_API_KEY is present in Railway.
+- **SoloCatalog OEM API** — configured VIN-specific provider for vehicle identification, factory diagrams, OE numbers and callout positions. It is enabled only when SOLOCATALOG_ENABLED=true and a valid server-side SOLOCATALOG_API_KEY is present in the backend environment.
 - **TradeSoft OEM Parts.Catalogs** — optional secondary provider, enabled only when TRADESOFT_ENABLED=true and a valid server-side TRADESOFT_API_TOKEN is present in Railway.
 - Provider configuration is exposed to the administrator console through `/api/catalog/v1/providers`; an enabled flag means configured, not that a live catalogue request has succeeded.
 - **Parts-Info** — its key is not used by this backend; store assortment, prices and stock remain a separate CRM responsibility.
@@ -27,7 +27,7 @@ Each shop is provisioned with its own public tenant key and HTTPS domain allowli
 4. Missing parameters remain missing; the application does not infer engine, power, body or fitment.
 
 ## Run and deploy
-The backend serves the messenger at / and API docs at /docs. Provider and administrator credentials must be stored as Railway service variables and must never be committed to Git or placed in browser code.
+The backend serves the messenger at / and API docs at /docs. Provider and administrator credentials must be stored as server environment variables and must never be committed to Git or placed in browser code.
 
 ## Brake-system catalogue selection (2.4.35)
 - A generic brake-pad request first returns a list of brake-system choices, not an automatically opened diagram.
