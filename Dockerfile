@@ -18,6 +18,7 @@ COPY index.html ./index.html
 COPY admin.html ./admin.html
 COPY ui-language.js ./ui-language.js
 COPY automotive-language.js ./automotive-language.js
+COPY runtime-config.js ./runtime-config.js
 COPY assets ./assets
 
 EXPOSE 8000
