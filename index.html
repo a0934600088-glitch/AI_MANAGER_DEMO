@@ -564,5 +564,30 @@ async function refreshOps(){
  }
 }
 window.AIManager=window.AIManager||{};
-api('/health').then(d=>{$('appVersion').textContent='v'+(d.version||'unknown');$('backendStatus').textContent='Статус подключения: ONLINE · '+(d.version||'backend');$('chatState').textContent='· готов'}).catch(e=>{$('appVersion').textContent='версия недоступна';$('backendStatus').textContent='Статус подключения: ошибка — '+e.message;$('chatState').textContent='· временно недоступен'});
+async function checkBackendStatus(){
+ const status=$('appVersion'),details=$('backendStatus'),chat=$('chatState');
+ for(let attempt=0;attempt<8;attempt++){
+  try{
+   const d=await api('/health');
+   status.textContent='v'+(d.version||'unknown');
+   const enabled=(d.providers||[]).filter(p=>p.enabled).map(p=>p.id);
+   const db=d.analytics_database?.status||'unknown';
+   details.textContent='Статус подключения: ONLINE · '+(d.version||'backend')+' · БД аналитики: '+db+' · OEM-провайдеры: '+(enabled.length?enabled.join(', '):'не подключены');
+   chat.textContent='· backend доступен';
+   return;
+  }catch(e){
+   if(attempt<7){
+    status.textContent='подключение к backend… '+(attempt+1)+'/8';
+    details.textContent='Backend может запускаться после простоя. Повторная проверка соединения…';
+    chat.textContent='· подключение';
+    await new Promise(resolve=>setTimeout(resolve,5000));
+   }else{
+    status.textContent='версия недоступна';
+    details.textContent='Статус подключения: backend не отвечает — '+e.message;
+    chat.textContent='· временно недоступен';
+   }
+  }
+ }
+}
+checkBackendStatus();
 </script></body></html>
